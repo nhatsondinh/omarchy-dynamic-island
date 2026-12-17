@@ -2,6 +2,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import Quickshell.Services.Mpris
+import Quickshell.Services.Pipewire
 import Quickshell.Services.UPower
 import qs.Commons
 import qs.Commons as Commons
@@ -36,6 +37,13 @@ BarWidget {
   readonly property string trackAlbum: player ? (player.trackAlbum || "") : ""
   readonly property string trackArt: player ? (player.trackArtUrl || "") : ""
   readonly property string playIcon: isPlaying ? "󰏤" : "󰐊"
+  readonly property real audioLevel: Math.max(0, Math.min(1, Number(audioPeakMonitor.peak) || 0))
+
+  PwNodePeakMonitor {
+    id: audioPeakMonitor
+    node: Pipewire.defaultAudioSink
+    enabled: !root.vertical && !!Pipewire.defaultAudioSink
+  }
 
   // media progress (MPRIS position/length are in seconds in Quickshell)
   property real trackPos: 0
@@ -212,8 +220,45 @@ BarWidget {
 
   // notifications
   property var notifications: []
+  readonly property string notificationLivePath: (Quickshell.env("XDG_STATE_HOME") || (Quickshell.env("HOME") + "/.local/state")) + "/omarchy/notifications/live.json"
+  property var knownNotificationKeys: []
+  property bool notificationStorePrimed: false
+  readonly property double notificationWatchStartedAt: Date.now() / 1000
+  property string centerNotificationText: ""
   function refreshNotifications() { notifProc.running = true }
   function clearNotifications() { clearNotifProc.running = true }
+  function readLiveNotifications() {
+    if (!liveNotifProc.running) liveNotifProc.running = true
+  }
+  function updateCenterNotification(text) {
+    var value = String(text || "").replace(/[\r\n\t]+/g, " ").trim()
+    if (!value) return
+    root.centerNotificationText = value
+    centerNotificationTimer.restart()
+  }
+  function acceptLiveNotifications(rows) {
+    if (!Array.isArray(rows)) return
+    var keys = []
+    var newest = null
+    for (var i = 0; i < rows.length; i++) {
+      var row = rows[i]
+      if (!row || typeof row !== "object") continue
+      var key = String(row.key || row.originalId || "")
+      if (!key) continue
+      keys.push(key)
+      var isNew = root.notificationStorePrimed
+        ? root.knownNotificationKeys.indexOf(key) < 0
+        : Number(row.ts || 0) >= root.notificationWatchStartedAt
+      if (isNew && (!newest || Number(row.ts || 0) >= Number(newest.ts || 0))) newest = row
+    }
+    if (newest) {
+      var summary = String(newest.summary || newest.bodyLine || newest.body || "").trim()
+      var app = String(newest.app || "").trim()
+      root.updateCenterNotification(app && summary ? app + " · " + summary : (summary || app))
+    }
+    root.knownNotificationKeys = keys
+    root.notificationStorePrimed = true
+  }
 
   // calendar
   property date now: new Date()
@@ -354,6 +399,8 @@ BarWidget {
   }
 
   Timer { interval: 1000; running: true; repeat: true; onTriggered: root.now = new Date() }
+  Timer { interval: 1000; running: true; repeat: true; onTriggered: root.readLiveNotifications() }
+  Timer { id: centerNotificationTimer; interval: 6500; onTriggered: root.centerNotificationText = "" }
   Timer { interval: 3000; running: root.popupOpen; repeat: true; onTriggered: root.refreshToggles() }
   Timer { id: weatherTimer; interval: 120000; running: root.weatherEnabled; repeat: true; triggeredOnStart: true; onTriggered: root.refreshWeather() }
   Timer {
@@ -364,7 +411,7 @@ BarWidget {
     onTriggered: root.syncMediaPosition()
   }
 
-  Component.onCompleted: { refreshToggles(); refreshPowerProfile(); loadTray(); loadWeatherPreference(); if (!monPoll.running) monPoll.running = true; mediaPoll.running = true }
+  Component.onCompleted: { refreshToggles(); refreshPowerProfile(); loadTray(); loadWeatherPreference(); readLiveNotifications(); if (!monPoll.running) monPoll.running = true; mediaPoll.running = true }
 
   // ---- fallback media probe (works even when shell media service misses a player) ----
   function refreshMediaFallback() { if (!mediaPoll.running) mediaPoll.running = true }
@@ -450,15 +497,15 @@ BarWidget {
   Process {
     id: monProc
     command: ["/usr/bin/python3", "-u", root.monitorScript]
-    running: root.popupOpen || root.autoCoolEnabled
+    running: root.popupOpen || root.autoCoolEnabled || !root.vertical
     stdout: SplitParser {
       onRead: function(line) { root.applyMonitorText(line) }
     }
     onExited: function(code, status) {
-      if (root.popupOpen || root.autoCoolEnabled) monRestart.restart()
+      if (root.popupOpen || root.autoCoolEnabled || !root.vertical) monRestart.restart()
     }
   }
-  Timer { id: monRestart; interval: 3000; onTriggered: { if (root.popupOpen || root.autoCoolEnabled) monProc.running = true } }
+  Timer { id: monRestart; interval: 3000; onTriggered: { if (root.popupOpen || root.autoCoolEnabled || !root.vertical) monProc.running = true } }
 
   // One-shot / fallback poll for immediate snapshot when opening popup
   Process {
@@ -574,6 +621,19 @@ BarWidget {
     command: ["bash","-lc","echo '[]' > ~/.local/state/omarchy/notifications/history.json"]
     onExited: root.refreshNotifications()
   }
+  Process {
+    id: liveNotifProc
+    command: ["cat", root.notificationLivePath]
+    stdout: StdioCollector {
+      id: liveNotifOut
+      waitForEnd: true
+      onStreamFinished: {
+        var raw = String(liveNotifOut.text || "").trim()
+        if (!raw) return
+        try { root.acceptLiveNotifications(JSON.parse(raw)) } catch (e) {}
+      }
+    }
+  }
 
   // ---- weather preference and opt-in weather probe ----
   Process {
@@ -625,58 +685,211 @@ BarWidget {
   Timer {
     id: hoverOpenTimer
     interval: 50
-    onTriggered: { if (dotMa.containsMouse) root.openPopup(false) }
+    onTriggered: { if (dotMa.containsMouse || verticalDotMa.containsMouse) root.openPopup(false) }
   }
   Timer {
     id: hoverCloseTimer
     interval: 260
-    onTriggered: { if (!dotMa.containsMouse && !popup.containsMouse && !root.pinnedOpen) root.popupOpen = false }
+    onTriggered: { if (!dotMa.containsMouse && !verticalDotMa.containsMouse && !popup.containsMouse && !root.pinnedOpen) root.popupOpen = false }
   }
 
   Item {
     id: pill
     anchors.centerIn: parent
-    implicitWidth: root.vertical ? root.barSize : Style.space(64)
+    implicitWidth: root.vertical ? root.barSize : Style.space(300)
     implicitHeight: root.vertical ? Style.space(64) : root.barSize
 
     Rectangle {
-      id: dot
-      readonly property bool activeHover: dotMa.containsMouse || root.popupOpen
-      x: root.barPos === "left" ? 0 : (root.barPos === "right" ? parent.width - width : Math.round((parent.width - width) / 2))
-      y: root.barPos === "top" ? 0 : (root.barPos === "bottom" ? parent.height - height : Math.round((parent.height - height) / 2))
-      width: root.vertical ? (activeHover ? Style.space(7) : Style.space(5)) : (activeHover ? Style.space(52) : Style.space(40))
-      height: root.vertical ? (activeHover ? Style.space(52) : Style.space(40)) : (activeHover ? Style.space(7) : Style.space(5))
-      topLeftRadius: (root.barPos === "top" || root.barPos === "left") ? 0 : Style.space(5)
-      topRightRadius: (root.barPos === "top" || root.barPos === "right") ? 0 : Style.space(5)
-      bottomLeftRadius: (root.barPos === "bottom" || root.barPos === "left") ? 0 : Style.space(5)
-      bottomRightRadius: (root.barPos === "bottom" || root.barPos === "right") ? 0 : Style.space(5)
+      id: capsule
+      anchors.fill: parent
+      visible: !root.vertical
+      radius: height / 2
+      color: Qt.rgba(0.10, 0.10, 0.14, root.popupOpen ? 0.98 : 0.92)
+      border.width: 1
+      border.color: root.popupOpen ? Commons.Color.accent : Qt.rgba(0.78, 0.80, 0.88, 0.28)
+      Behavior on color { ColorAnimation { duration: Style.duration(140) } }
+      Behavior on border.color { ColorAnimation { duration: Style.duration(140) } }
+
+      Row {
+        anchors.fill: parent
+        anchors.leftMargin: Style.space(9)
+        anchors.rightMargin: Style.space(12)
+        spacing: Style.space(10)
+
+        Item {
+          width: Style.space(28)
+          height: parent.height
+          anchors.verticalCenter: parent.verticalCenter
+
+          Rectangle {
+            anchors.centerIn: parent
+            width: Style.space(27)
+            height: width
+            radius: Style.space(7)
+            color: Qt.rgba(Commons.Color.accent.r, Commons.Color.accent.g, Commons.Color.accent.b, 0.24)
+          }
+
+          Image {
+            anchors.centerIn: parent
+            width: Style.space(27)
+            height: width
+            source: root.hasMedia ? root.trackArt : ""
+            fillMode: Image.PreserveAspectCrop
+            asynchronous: true
+            cache: true
+            visible: root.hasMedia && root.trackArt !== ""
+            clip: true
+          }
+
+          Text {
+            anchors.centerIn: parent
+            textFormat: Text.PlainText
+            text: root.centerNotificationText !== "" ? "󰂚" : (root.hasMedia ? "󰝚" : "󰍉")
+            color: Commons.Color.accent
+            font.family: Style.font.family
+            font.pixelSize: Style.font.icon
+            visible: !(root.hasMedia && root.trackArt !== "")
+          }
+        }
+
+        Text {
+          width: Math.max(Style.space(36), parent.width - Style.space(28) - Style.space(100) - parent.spacing * 2)
+          height: parent.height
+          verticalAlignment: Text.AlignVCenter
+          horizontalAlignment: Text.AlignHCenter
+          textFormat: Text.PlainText
+          elide: Text.ElideRight
+          text: root.centerNotificationText !== "" ? root.centerNotificationText : (root.hasMedia ? root.trackTitle : "")
+          color: Commons.Color.popups.text
+          font.family: Style.font.family
+          font.pixelSize: Style.font.bodySmall
+          font.bold: root.centerNotificationText !== ""
+        }
+
+        Row {
+          width: Style.space(100)
+          height: parent.height
+          spacing: Style.space(4)
+
+          Row {
+            width: Style.space(39)
+            height: parent.height
+            spacing: Style.space(3)
+            layoutDirection: Qt.RightToLeft
+
+            Repeater {
+              model: 5
+              delegate: Rectangle {
+                required property int index
+                readonly property var gains: [8, 15, 11, 18, 7]
+                width: Style.space(3)
+                height: Style.space(3 + Math.sqrt(root.audioLevel) * gains[index])
+                radius: width / 2
+                color: Commons.Color.accent
+                anchors.verticalCenter: parent.verticalCenter
+                Behavior on height { NumberAnimation { duration: 55; easing.type: Easing.OutCubic } }
+              }
+            }
+          }
+
+          Rectangle {
+            width: Style.space(3)
+            height: width
+            radius: width / 2
+            color: Qt.darker(Commons.Color.popups.text, 1.25)
+            anchors.verticalCenter: parent.verticalCenter
+          }
+
+          Column {
+            width: Style.space(48)
+            height: parent.height
+            spacing: 0
+            anchors.verticalCenter: parent.verticalCenter
+
+            Text {
+              width: parent.width
+              height: parent.height / 2
+              verticalAlignment: Text.AlignBottom
+              textFormat: Text.PlainText
+              text: "CPU " + root.fmtPct(root.mon ? root.mon.cpu : null)
+              color: Commons.Color.popups.text
+              font.family: Style.font.family
+              font.pixelSize: Style.font.caption
+              elide: Text.ElideRight
+            }
+
+            Text {
+              width: parent.width
+              height: parent.height / 2
+              verticalAlignment: Text.AlignTop
+              textFormat: Text.PlainText
+              text: root.fmtTemp(root.cpuTemp)
+              color: Commons.Color.popups.text
+              font.family: Style.font.family
+              font.pixelSize: Style.font.caption
+            }
+          }
+        }
+      }
+
+      MouseArea {
+        id: dotMa
+        anchors.fill: parent
+        hoverEnabled: true
+        acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
+        cursorShape: Qt.PointingHandCursor
+        onEntered: {
+          hoverCloseTimer.stop()
+          if (!root.popupOpen) hoverOpenTimer.restart()
+        }
+        onExited: {
+          hoverOpenTimer.stop()
+          if (root.popupOpen && !root.pinnedOpen && !popup.containsMouse) hoverCloseTimer.restart()
+        }
+        onClicked: function(mouse) {
+          if (mouse.button === Qt.MiddleButton) root.mediaAction("playPause")
+          else if (root.pinnedOpen) root.close()
+          else if (root.popupOpen) root.pinnedOpen = true
+          else root.openPopup(true)
+        }
+      }
+    }
+
+    Rectangle {
+      id: verticalDot
+      visible: root.vertical
+      readonly property bool activeHover: verticalDotMa.containsMouse || root.popupOpen
+      x: 0
+      y: Math.round((parent.height - height) / 2)
+      width: activeHover ? Style.space(7) : Style.space(5)
+      height: activeHover ? Style.space(52) : Style.space(40)
+      radius: Style.space(5)
       color: root.popupOpen ? Commons.Color.accent : (root.bar ? root.bar.barForeground : Commons.Color.foreground)
       opacity: activeHover ? 1.0 : 0.85
       Behavior on width { NumberAnimation { duration: Style.duration(160); easing.type: Easing.OutCubic } }
       Behavior on height { NumberAnimation { duration: Style.duration(160); easing.type: Easing.OutCubic } }
       Behavior on opacity { NumberAnimation { duration: Style.duration(140); easing.type: Easing.OutCubic } }
-      Behavior on color { ColorAnimation { duration: Style.duration(140) } }
-    }
 
-    MouseArea {
-      id: dotMa
-      anchors.fill: parent
-      hoverEnabled: true
-      acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
-      cursorShape: Qt.PointingHandCursor
-      onEntered: {
-        hoverCloseTimer.stop()
-        if (!root.popupOpen) hoverOpenTimer.restart()
-      }
-      onExited: {
-        hoverOpenTimer.stop()
-        if (root.popupOpen && !root.pinnedOpen && !popup.containsMouse) hoverCloseTimer.restart()
-      }
-      onClicked: function(mouse) {
-        if (mouse.button === Qt.MiddleButton) root.mediaAction("playPause")
-        else if (root.pinnedOpen) root.close()
-        else if (root.popupOpen) root.pinnedOpen = true
-        else root.openPopup(true)
+      MouseArea {
+        id: verticalDotMa
+        anchors.fill: parent
+        hoverEnabled: true
+        acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
+        cursorShape: Qt.PointingHandCursor
+        onEntered: {
+          hoverCloseTimer.stop()
+          if (!root.popupOpen) hoverOpenTimer.restart()
+        }
+        onExited: {
+          hoverOpenTimer.stop()
+          if (root.popupOpen && !root.pinnedOpen && !popup.containsMouse) hoverCloseTimer.restart()
+        }
+        onClicked: function(mouse) {
+          if (mouse.button === Qt.MiddleButton) root.mediaAction("playPause")
+          else if (root.pinnedOpen) root.close()
+          else if (root.popupOpen) root.pinnedOpen = true
+          else root.openPopup(true)
+        }
       }
     }
   }
