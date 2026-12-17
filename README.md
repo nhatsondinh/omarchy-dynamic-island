@@ -7,7 +7,7 @@ A compact, screen-edge Dynamic Island bar widget for **Omarchy 4.5 / 4.6+** (`om
 ## Features
 
 - **Screen-edge pill with hover expand**: Anchors flush to the active bar edge (`top`, `bottom`, `left`, or `right`). Hover to open, move freely into the card, or left-click to pin/unpin. Middle-click toggles media play/pause.
-- **General tab**: Current date & time at the top, structured weather card (icon, location, condition, temperature, feels-like, humidity, wind, daily min/max) via Open-Meteo with `omarchy-weather-status` fallback, and a compact monthly calendar.
+- **General tab**: Current date & time at the top, an opt-in structured weather card (icon, location, condition, temperature, feels-like, humidity, wind, daily min/max) via Open-Meteo with `omarchy-weather-status` fallback, and a compact monthly calendar. Weather requests stay off until enabled; a configured Omarchy location is used first, and automatic IP-based location is used only after opt-in.
 - **Media tab**: Live MPRIS / `playerctl` track info, album art, seekable progress bar, and playback controls.
 - **Files tab**: Lightweight file reference tray stored in `$XDG_STATE_HOME/omarchy/plugins/io.github.nhatsondinh.dynamic-island/files.json` with quick-add from `~/Downloads`.
 - **System tab**: Live CPU, Memory, Storage, Network throughput, prioritized `hwmon` temperature sensors (`coretemp`, `nvme`, `iwlwifi`, `acpitz`), and **Thermal control** (3-mode `power-saver` / `balanced` / `performance` switcher + optional **Auto cool-down** guard with configurable threshold).
@@ -39,7 +39,7 @@ omarchy bar put io.github.nhatsondinh.dynamic-island --section center
   - `omarchy-toggle-idle`, `omarchy-toggle-notification-silencing`, `omarchy-toggle-nightlight`, `omarchy-capture-screenrecording`, `omarchy-voxtype-config` for quick toggles
   - `omarchy-weather-location` / `omarchy-weather-status` for weather location/fallback
 
-No `sudo` or `pkexec` is required. Weather requests only contact fixed HTTPS endpoints (`https://geo.omarchy.org/`, `https://geocoding-api.open-meteo.com/`, and `https://api.open-meteo.com/`) with timeouts and response-size caps.
+No `sudo` or `pkexec` is required. Weather requests stay disabled until enabled in the widget. When enabled, the plugin uses a configured Omarchy location first; if none is set, it may request an approximate location from `https://geo.omarchy.org/` and send the resulting coordinates to Open-Meteo. Requests contact fixed HTTPS endpoints (`https://geo.omarchy.org/`, `https://geocoding-api.open-meteo.com/`, and `https://api.open-meteo.com/`) with timeouts and response-size caps.
 
 ## Removal
 

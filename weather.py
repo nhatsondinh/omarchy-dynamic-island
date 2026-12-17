@@ -37,7 +37,8 @@ def _get_json(url):
 
 
 def _read_configured_location():
-    loc_file = Path(os.path.expanduser("~/.local/state/omarchy/settings/weather.json"))
+    state_home = Path(os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"))
+    loc_file = state_home / "omarchy/settings/weather.json"
     try:
         data = json.loads(loc_file.read_text(encoding="utf-8")[:MAX_BYTES])
     except Exception:

@@ -154,6 +154,8 @@ BarWidget {
   readonly property string downloadsDir: Quickshell.env("HOME") + "/Downloads"
 
   // weather
+  property bool weatherEnabled: false
+  readonly property string weatherPreferencePath: stateDir + "/weather-enabled"
   property var weatherData: null
   property string weatherLabel: ""
   property string weatherDetail: ""
@@ -288,8 +290,25 @@ BarWidget {
   function revealPath(p) { if (root.bar) root.bar.run("xdg-open " + JSON.stringify(p.replace(/\/[^/]*$/, '') || '/')) }
 
   property bool weatherLoading: false
+  function loadWeatherPreference() { weatherPreferenceRead.running = true }
+  function setWeatherEnabled(enabled, persist) {
+    enabled = enabled === true
+    if (root.weatherEnabled === enabled) return
+    root.weatherEnabled = enabled
+    if (persist) {
+      weatherPreferenceWrite.command = ["bash", "-c", "mkdir -p -- \"$1\" && printf '%s' \"$3\" > \"$2\"", "weather-pref-write", root.stateDir, root.weatherPreferencePath, enabled ? "true" : "false"]
+      weatherPreferenceWrite.running = true
+    }
+    if (!enabled) {
+      if (weatherProc.running) weatherProc.running = false
+      root.weatherLoading = false
+      root.weatherData = null
+      root.weatherLabel = ""
+      root.weatherError = ""
+    }
+  }
   function refreshWeather() {
-    if (weatherProc.running) return
+    if (!root.weatherEnabled || weatherProc.running) return
     weatherLoading = true
     weatherProc.running = true
   }
@@ -336,7 +355,7 @@ BarWidget {
 
   Timer { interval: 1000; running: true; repeat: true; onTriggered: root.now = new Date() }
   Timer { interval: 3000; running: root.popupOpen; repeat: true; onTriggered: root.refreshToggles() }
-  Timer { interval: 120000; running: true; repeat: true; triggeredOnStart: true; onTriggered: root.refreshWeather() }
+  Timer { id: weatherTimer; interval: 120000; running: root.weatherEnabled; repeat: true; triggeredOnStart: true; onTriggered: root.refreshWeather() }
   Timer {
     interval: 1000
     running: root.popupOpen && root.tab === "media" && root.hasMedia
@@ -345,7 +364,7 @@ BarWidget {
     onTriggered: root.syncMediaPosition()
   }
 
-  Component.onCompleted: { refreshToggles(); refreshPowerProfile(); loadTray(); if (!monPoll.running) monPoll.running = true; mediaPoll.running = true }
+  Component.onCompleted: { refreshToggles(); refreshPowerProfile(); loadTray(); loadWeatherPreference(); if (!monPoll.running) monPoll.running = true; mediaPoll.running = true }
 
   // ---- fallback media probe (works even when shell media service misses a player) ----
   function refreshMediaFallback() { if (!mediaPoll.running) mediaPoll.running = true }
@@ -556,7 +575,19 @@ BarWidget {
     onExited: root.refreshNotifications()
   }
 
-  // ---- weather probe (structured Open-Meteo via weather.py, falls back to omarchy-weather-status) ----
+  // ---- weather preference and opt-in weather probe ----
+  Process {
+    id: weatherPreferenceRead
+    command: ["cat", root.weatherPreferencePath]
+    stdout: StdioCollector {
+      id: weatherPreferenceOut
+      waitForEnd: true
+      onStreamFinished: {
+        if (String(weatherPreferenceOut.text || "").trim() === "true") root.setWeatherEnabled(true, false)
+      }
+    }
+  }
+  Process { id: weatherPreferenceWrite; command: ["true"] }
   Process {
     id: weatherProc
     command: ["/usr/bin/python3", root.weatherScript]
@@ -755,7 +786,7 @@ BarWidget {
             Row {
               width: parent.width
               spacing: Style.space(10)
-              visible: root.hasStructuredWeather
+              visible: root.weatherEnabled && root.hasStructuredWeather
 
               Text {
                 id: weatherIconText
@@ -805,7 +836,7 @@ BarWidget {
             }
 
             Text {
-              visible: root.hasStructuredWeather && root.weatherDetailsLine !== ""
+              visible: root.weatherEnabled && root.hasStructuredWeather && root.weatherDetailsLine !== ""
               textFormat: Text.PlainText
               width: parent.width
               wrapMode: Text.WordWrap
@@ -816,11 +847,11 @@ BarWidget {
             }
 
             Text {
-              visible: !root.hasStructuredWeather
+              visible: !root.weatherEnabled || !root.hasStructuredWeather
               textFormat: Text.PlainText
               width: parent.width
               wrapMode: Text.WordWrap
-              text: root.weatherLoading ? strings.t("weather.loading") : (root.weatherLabel !== "" ? root.weatherLabel : (strings.t("weather.unavailable") + (root.weatherError ? " (" + root.weatherError + ")" : "")))
+              text: !root.weatherEnabled ? strings.t("weather.optInHint") : (root.weatherLoading ? strings.t("weather.loading") : (root.weatherLabel !== "" ? root.weatherLabel : (strings.t("weather.unavailable") + (root.weatherError ? " (" + root.weatherError + ")" : ""))))
               color: Commons.Color.popups.text
               font.family: Style.font.family
               font.pixelSize: Style.font.body
@@ -889,7 +920,8 @@ BarWidget {
 
         Row {
           spacing: Style.space(8)
-          Button { text: strings.t("weather.refresh"); foreground: Commons.Color.popups.text; onClicked: root.refreshWeather() }
+          Button { text: root.weatherEnabled ? strings.t("weather.disable") : strings.t("weather.enable"); foreground: Commons.Color.popups.text; onClicked: root.setWeatherEnabled(!root.weatherEnabled, true) }
+          Button { visible: root.weatherEnabled; text: strings.t("weather.refresh"); foreground: Commons.Color.popups.text; onClicked: root.refreshWeather() }
           Button { text: strings.t("weather.openPanel"); foreground: Commons.Color.popups.text; onClicked: { root.popupOpen = false; if (root.bar) root.bar.run("omarchy-shell shell toggle omarchy.weather") } }
           Button { text: strings.t("cal.openCalendar"); foreground: Commons.Color.popups.text; onClicked: { root.popupOpen = false; if (root.bar) root.bar.run("omarchy-shell shell toggle blacksheep.calendar") } }
         }
