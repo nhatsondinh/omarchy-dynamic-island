@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "id": "io.github.nhatsondinh.dynamic-island",
+  "name": "Dynamic Island",
+  "version": "1.0.0",
+  "author": "nhatsondinh",
+  "license": "MIT",
+  "description": "A compact screen-edge dynamic island with hover expand: weather, calendar, media controls, file tray, system monitor, thermal profiles, quick toggles, and notification history.",
+  "kinds": ["bar-widget"],
+  "entryPoints": {
+    "barWidget": "BarWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "Dynamic Island",
+    "description": "Screen-edge dynamic island with weather, calendar, media, files, system monitor, thermal control, toggles, and notifications",
+    "category": "System",
+    "allowMultiple": false,
+    "defaultSection": "centerEnd"
+  }
+}
