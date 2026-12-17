@@ -266,7 +266,7 @@ BarWidget {
 
   function loadTray() { trayRead.running = true }
   function saveTray() {
-    trayWrite.command = ["bash","-lc","mkdir -p " + JSON.stringify(root.stateDir) + " && cat > " + JSON.stringify(root.trayStore) + " <<'JSON'\n" + JSON.stringify(root.trayFiles.slice(0,30)) + "\nJSON"]
+    trayWrite.command = ["bash", "-c", "mkdir -p -- \"$1\" && printf '%s' \"$3\" > \"$2\"", "tray-write", root.stateDir, root.trayStore, JSON.stringify(root.trayFiles.slice(0, 30))]
     trayWrite.running = true
   }
   function addTrayPath(p) {
@@ -523,7 +523,7 @@ BarWidget {
   // ---- tray persistence ----
   Process {
     id: trayRead
-    command: ["bash","-lc","cat " + JSON.stringify(root.trayStore) + " 2>/dev/null || echo '[]'"]
+    command: ["bash", "-c", "if [ -r \"$1\" ]; then cat -- \"$1\"; else printf '[]'; fi", "tray-read", root.trayStore]
     stdout: StdioCollector {
       id: trayOut
       waitForEnd: true
