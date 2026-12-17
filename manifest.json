@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "io.github.nhatsondinh.dynamic-island",
   "name": "Dynamic Island",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "author": "nhatsondinh",
   "license": "MIT",
   "description": "A compact screen-edge dynamic island with hover expand: weather, calendar, media controls, file tray, system monitor, thermal profiles, quick toggles, and notification history.",

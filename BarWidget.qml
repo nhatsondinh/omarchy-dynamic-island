@@ -38,6 +38,8 @@ BarWidget {
   readonly property string trackArt: player ? (player.trackArtUrl || "") : ""
   readonly property string playIcon: isPlaying ? "󰏤" : "󰐊"
   readonly property real audioLevel: Math.max(0, Math.min(1, Number(audioPeakMonitor.peak) || 0))
+  readonly property color capsuleForeground: Commons.Color.bar.text
+  readonly property color capsuleBackground: Commons.Color.bar.background
 
   PwNodePeakMonitor {
     id: audioPeakMonitor
@@ -704,11 +706,21 @@ BarWidget {
       anchors.fill: parent
       visible: !root.vertical
       radius: height / 2
-      color: Qt.rgba(0.10, 0.10, 0.14, root.popupOpen ? 0.98 : 0.92)
+      color: Qt.rgba(root.capsuleBackground.r, root.capsuleBackground.g, root.capsuleBackground.b, root.popupOpen ? 0.54 : 0.30)
       border.width: 1
-      border.color: root.popupOpen ? Commons.Color.accent : Qt.rgba(0.78, 0.80, 0.88, 0.28)
-      Behavior on color { ColorAnimation { duration: Style.duration(140) } }
-      Behavior on border.color { ColorAnimation { duration: Style.duration(140) } }
+      border.color: root.popupOpen ? Commons.Color.accent : Qt.rgba(root.capsuleForeground.r, root.capsuleForeground.g, root.capsuleForeground.b, 0.42)
+      Behavior on color { ColorAnimation { duration: Style.duration(180) } }
+      Behavior on border.color { ColorAnimation { duration: Style.duration(180) } }
+
+      Rectangle {
+        anchors.fill: parent
+        radius: parent.radius
+        gradient: Gradient {
+          GradientStop { position: 0.0; color: Qt.rgba(root.capsuleForeground.r, root.capsuleForeground.g, root.capsuleForeground.b, 0.18) }
+          GradientStop { position: 0.42; color: "transparent" }
+          GradientStop { position: 1.0; color: Qt.rgba(root.capsuleForeground.r, root.capsuleForeground.g, root.capsuleForeground.b, 0.06) }
+        }
+      }
 
       Row {
         anchors.fill: parent
@@ -760,7 +772,7 @@ BarWidget {
           textFormat: Text.PlainText
           elide: Text.ElideRight
           text: root.centerNotificationText !== "" ? root.centerNotificationText : (root.hasMedia ? root.trackTitle : "")
-          color: Commons.Color.popups.text
+          color: root.capsuleForeground
           font.family: Style.font.family
           font.pixelSize: Style.font.bodySmall
           font.bold: root.centerNotificationText !== ""
@@ -796,7 +808,7 @@ BarWidget {
             width: Style.space(3)
             height: width
             radius: width / 2
-            color: Qt.darker(Commons.Color.popups.text, 1.25)
+            color: Qt.rgba(root.capsuleForeground.r, root.capsuleForeground.g, root.capsuleForeground.b, 0.55)
             anchors.verticalCenter: parent.verticalCenter
           }
 
@@ -812,7 +824,7 @@ BarWidget {
               verticalAlignment: Text.AlignBottom
               textFormat: Text.PlainText
               text: "CPU " + root.fmtPct(root.mon ? root.mon.cpu : null)
-              color: Commons.Color.popups.text
+              color: root.capsuleForeground
               font.family: Style.font.family
               font.pixelSize: Style.font.caption
               elide: Text.ElideRight
@@ -824,7 +836,7 @@ BarWidget {
               verticalAlignment: Text.AlignTop
               textFormat: Text.PlainText
               text: root.fmtTemp(root.cpuTemp)
-              color: Commons.Color.popups.text
+              color: root.capsuleForeground
               font.family: Style.font.family
               font.pixelSize: Style.font.caption
             }
