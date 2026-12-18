@@ -769,7 +769,7 @@ BarWidget {
     anchors.horizontalCenter: parent.horizontalCenter
     anchors.top: parent.top
     implicitWidth: root.vertical ? root.barSize : Screen.width * 6 / 26
-    implicitHeight: Style.space(60)
+    implicitHeight: root.barSize
 
     Shape {
       id: capsule
@@ -777,6 +777,8 @@ BarWidget {
       visible: !root.vertical
       preferredRendererType: Shape.CurveRenderer
       property color color: "#090a0c"
+      readonly property real lowerRadius: Math.min(Style.space(40), height / 2)
+      readonly property real lowerControl: lowerRadius * 0.55228475
 
       ShapePath {
         id: capsulePath
@@ -785,17 +787,17 @@ BarWidget {
         startX: 0
         startY: 0
         PathLine { x: capsule.width; y: 0 }
-        PathLine { x: capsule.width; y: capsule.height - Style.space(40) }
+        PathLine { x: capsule.width; y: capsule.height - capsule.lowerRadius }
         PathCubic {
-          x: capsule.width - Style.space(40); y: capsule.height
-          control1X: capsule.width; control1Y: capsule.height - Style.space(18)
-          control2X: capsule.width - Style.space(18); control2Y: capsule.height
+          x: capsule.width - capsule.lowerRadius; y: capsule.height
+          control1X: capsule.width; control1Y: capsule.height - capsule.lowerRadius + capsule.lowerControl
+          control2X: capsule.width - capsule.lowerRadius + capsule.lowerControl; control2Y: capsule.height
         }
-        PathLine { x: Style.space(40); y: capsule.height }
+        PathLine { x: capsule.lowerRadius; y: capsule.height }
         PathCubic {
-          x: 0; y: capsule.height - Style.space(40)
-          control1X: Style.space(18); control1Y: capsule.height
-          control2X: 0; control2Y: capsule.height - Style.space(18)
+          x: 0; y: capsule.height - capsule.lowerRadius
+          control1X: capsule.lowerRadius - capsule.lowerControl; control1Y: capsule.height
+          control2X: 0; control2Y: capsule.height - capsule.lowerRadius + capsule.lowerControl
         }
         PathLine { x: 0; y: 0 }
       }
@@ -839,27 +841,6 @@ BarWidget {
             font.family: Style.font.family
             font.pixelSize: Style.font.icon
             visible: !(root.hasMedia && root.trackArt !== "")
-          }
-
-          Rectangle {
-            visible: root.hasMedia && ((root.currentActivity && root.currentActivity.id === "battery") || (root.centerNotificationText !== "" && root.currentActivity && root.currentActivity.id === "notification"))
-            width: Style.space(13)
-            height: width
-            radius: width / 2
-            anchors.right: parent.right
-            anchors.bottom: parent.bottom
-            color: Commons.Color.accent
-            border.width: 1
-            border.color: capsule.color
-            Text {
-              anchors.centerIn: parent
-              textFormat: Text.PlainText
-              text: root.currentActivity && root.currentActivity.id === "battery" ? root.currentActivity.icon : "!"
-              color: root.capsuleBackground
-              font.family: Style.font.family
-              font.pixelSize: Style.font.caption
-              font.bold: true
-            }
           }
         }
 
