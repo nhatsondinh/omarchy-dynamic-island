@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "io.github.nhatsondinh.dynamic-island",
   "name": "Dynamic Island",
-  "version": "3.0.1",
+  "version": "3.0.2",
   "author": "nhatsondinh",
   "license": "MIT",
   "description": "A MenuBar-height Dynamic Island with live media, notification, and battery activities, plus weather, calendar, system monitor, and quick toggles.",

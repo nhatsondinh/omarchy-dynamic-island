@@ -17,6 +17,7 @@ BarWidget {
   // ---- services / state ----
   readonly property string monitorScript: decodeURIComponent(Qt.resolvedUrl("monitor.py").toString().replace(/^file:\/\//, ""))
   readonly property string weatherScript: decodeURIComponent(Qt.resolvedUrl("weather.py").toString().replace(/^file:\/\//, ""))
+  readonly property string notificationHistoryScript: decodeURIComponent(Qt.resolvedUrl("notification_history.py").toString().replace(/^file:\/\//, ""))
   readonly property var mprisPlayers: Mpris.players ? Mpris.players.values : []
   readonly property var mprisActive: {
     var picked = null
@@ -284,14 +285,10 @@ BarWidget {
   function deleteNotification(key) {
     var target = String(key || "")
     if (!target || deleteNotifProc.running) return
-    deleteNotifProc.command = [
-      "/usr/bin/python3", "-c",
-      "import json,os,pathlib,sys; p=pathlib.Path(os.environ.get('XDG_STATE_HOME',os.path.expanduser('~/.local/state')))/'omarchy/notifications/history.json'; rows=json.loads(p.read_text()) if p.exists() else []; target=sys.argv[1]; kept=[n for n in rows if not isinstance(n,dict) or str(n.get('key') if n.get('key') is not None else (n.get('originalId') or '')) != target]; p.write_text(json.dumps(kept,ensure_ascii=False))",
-      target
-    ]
+    deleteNotifProc.command = ["/usr/bin/python3", root.notificationHistoryScript, "delete", target]
     deleteNotifProc.running = true
   }
-  function clearNotifications() { clearNotifProc.running = true }
+  function clearNotifications() { if (!clearNotifProc.running) clearNotifProc.running = true }
   function readLiveNotifications() {
     if (!liveNotifProc.running) liveNotifProc.running = true
   }
@@ -670,7 +667,7 @@ BarWidget {
   Timer { interval: 5000; running: root.popupOpen && root.tab === "notifications"; repeat: true; onTriggered: root.refreshNotifications() }
   Process {
     id: notifProc
-    command: ["bash", "-lc", "python3 - <<'PY'\nimport json, os, pathlib\nstate_home = pathlib.Path(os.environ.get('XDG_STATE_HOME', str(pathlib.Path.home() / '.local/state')))\np = state_home / 'omarchy/notifications/history.json'\ntry:\n    items = json.loads(p.read_text() or '[]')\nexcept Exception:\n    items = []\ndef timestamp(n):\n    try:\n        value = float(n.get('ts') or n.get('time') or n.get('closed_ts') or 0)\n        return value / 1000 if value > 1000000000000 else value\n    except (TypeError, ValueError):\n        return 0\nnormalized = []\nfor n in items if isinstance(items, list) else []:\n    if not isinstance(n, dict):\n        continue\n    normalized.append({\n        'app': str(n.get('app') or n.get('app_name') or 'Unknown app').strip() or 'Unknown app',\n        'key': str(n.get('key') if n.get('key') is not None else (n.get('originalId') or '')),\n        'summary': str(n.get('summary') or ''),\n        'body': str(n.get('body') or n.get('bodyLine') or ''),\n        'time': timestamp(n),\n    })\nnormalized.sort(key=lambda n: n['time'], reverse=True)\ngroups = []\nby_app = {}\nfor n in normalized[:100]:\n    key = n['app'].casefold()\n    if key not in by_app:\n        by_app[key] = {'app': n['app'], 'count': 0, 'time': n['time'], 'items': []}\n        groups.append(by_app[key])\n    group = by_app[key]\n    group['count'] += 1\n    if len(group['items']) < 3:\n        group['items'].append(n)\nprint(json.dumps(groups[:12], ensure_ascii=False))\nPY"]
+    command: ["/usr/bin/python3", root.notificationHistoryScript, "list"]
     stdout: StdioCollector {
       id: notifOut
       waitForEnd: true
@@ -689,7 +686,7 @@ BarWidget {
   }
   Process {
     id: clearNotifProc
-    command: ["bash", "-lc", "state_dir=\"${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/notifications\"; mkdir -p \"$state_dir\"; printf '[]' > \"$state_dir/history.json\""]
+    command: ["/usr/bin/python3", root.notificationHistoryScript, "clear"]
     onExited: root.refreshNotifications()
   }
   Process {

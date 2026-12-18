@@ -20,6 +20,7 @@ A compact Dynamic Island bar widget for **Omarchy 4.5 / 4.6+** (`omarchy-shell` 
 - **2.0.0** added the audio-reactive waveform and compact CPU / temperature readings to the bar.
 - **2.1.0** introduced the glass appearance with colors that follow the active system theme.
 - **3.0.0–3.0.1** reshaped the pill into a MenuBar-height notch, added cycling media / notification / battery activities, and improved notification sorting, grouping, and individual deletion. The General date and clock now sit in the popup header.
+- **3.0.2** fixes notification deletion so the widget no longer rewrites Omarchy’s shared history file, and improves text contrast across light and dark themes.
 
 ## Installation
 
@@ -46,7 +47,7 @@ omarchy bar put io.github.nhatsondinh.dynamic-island --section center
   - `omarchy-toggle-idle`, `omarchy-toggle-notification-silencing`, `omarchy-toggle-nightlight`, `omarchy-capture-screenrecording`, `omarchy-voxtype-config` for quick toggles
   - `omarchy-weather-location` / `omarchy-weather-status` for weather location/fallback
 
-No `sudo` or `pkexec` is required. Weather requests stay disabled until enabled in the widget. When enabled, the plugin uses a configured Omarchy location first; if none is set, it may request an approximate location from `https://geo.omarchy.org/` and send the resulting coordinates to Open-Meteo. Requests contact fixed HTTPS endpoints (`https://geo.omarchy.org/`, `https://geocoding-api.open-meteo.com/`, and `https://api.open-meteo.com/`) with timeouts and response-size caps.
+The widget does not request administrator authentication. Weather requests stay disabled until enabled in the widget. When enabled, the plugin uses a configured Omarchy location first; if none is set, it may request an approximate location from `https://geo.omarchy.org/` and send the resulting coordinates to Open-Meteo. Requests contact fixed HTTPS endpoints (`https://geo.omarchy.org/`, `https://geocoding-api.open-meteo.com/`, and `https://api.open-meteo.com/`) with timeouts and response-size caps.
 
 ## Removal
 
