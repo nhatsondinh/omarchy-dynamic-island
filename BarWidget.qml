@@ -40,7 +40,7 @@ BarWidget {
   readonly property string trackArt: player ? (player.trackArtUrl || "") : ""
   readonly property string playIcon: isPlaying ? "󰏤" : "󰐊"
   readonly property real audioLevel: Math.max(0, Math.min(1, Number(audioPeakMonitor.peak) || 0))
-  readonly property color capsuleForeground: Commons.Color.bar.text
+  readonly property color capsuleForeground: "#f5f5f5"
   readonly property color capsuleBackground: Commons.Color.bar.background
   readonly property var batteryDevice: UPower.displayDevice
   readonly property bool batteryPresent: !!(batteryDevice && batteryDevice.isPresent)
@@ -133,7 +133,7 @@ BarWidget {
     if (thermalLevel === "hot") return "#f87171"
     if (thermalLevel === "warm") return "#fbbf24"
     if (thermalLevel === "cool") return "#4ade80"
-    return Qt.darker(Commons.Color.popups.text, 1.3)
+    return Qt.rgba(1,1,1,0.78)
   }
   readonly property string thermalLabel: {
     if (thermalLevel === "hot") return strings.t("system.thermal.hot")
@@ -809,7 +809,7 @@ BarWidget {
         spacing: Style.space(10)
 
         Item {
-          width: Style.space(34)
+          width: Style.space(40)
           height: parent.height
           anchors.verticalCenter: parent.verticalCenter
 
@@ -837,7 +837,7 @@ BarWidget {
             anchors.centerIn: parent
             textFormat: Text.PlainText
             text: root.currentActivity ? root.currentActivity.icon : "󰍉"
-            color: Commons.Color.accent
+            color: root.capsuleForeground
             font.family: Style.font.family
             font.pixelSize: Style.font.icon
             visible: !(root.hasMedia && root.trackArt !== "")
@@ -845,7 +845,7 @@ BarWidget {
         }
 
         Text {
-          width: Math.max(Style.space(36), parent.width - Style.space(34) - rightGroup.implicitWidth - parent.spacing * 2)
+          width: Math.max(Style.space(36), parent.width - Style.space(40) - rightGroup.implicitWidth - parent.spacing * 2)
           height: parent.height
           verticalAlignment: Text.AlignVCenter
           horizontalAlignment: Text.AlignHCenter
@@ -1029,8 +1029,8 @@ BarWidget {
             required property var modelData
             readonly property bool selected: root.tab === modelData.id
             radius: Style.cornerRadius
-            color: selected ? Style.selectedFillFor(Commons.Color.popups.text, Commons.Color.accent) : (tabMa.containsMouse ? Style.hoverFillFor(Commons.Color.popups.text, Commons.Color.accent) : "transparent")
-            borderSpec: selected ? Border.controlSpec("selected", Commons.Color.popups.text, Commons.Color.accent) : Border.none()
+            color: selected ? Qt.rgba(1,1,1,0.18) : (tabMa.containsMouse ? Qt.rgba(1,1,1,0.14) : "transparent")
+            borderSpec: selected ? Border.controlSpec("selected", "#ffffff", Commons.Color.accent) : Border.none()
             padding: Style.space(6)
             implicitWidth: tabRow.implicitWidth + Style.space(12)
             implicitHeight: tabRow.implicitHeight + Style.space(10)
@@ -1039,7 +1039,7 @@ BarWidget {
               id: tabRow
               anchors.centerIn: parent
               spacing: Style.space(4)
-              Text { textFormat: Text.PlainText; text: modelData.icon; color: Commons.Color.popups.text; font.family: Style.font.family; font.pixelSize: Style.font.caption }
+              Text { textFormat: Text.PlainText; text: modelData.icon; color: selected ? Commons.Color.accent : Commons.Color.popups.text; font.family: Style.font.family; font.pixelSize: Style.font.caption }
               Text { textFormat: Text.PlainText; text: modelData.label; color: Commons.Color.popups.text; font.family: Style.font.family; font.pixelSize: Style.font.caption; visible: root.tab === modelData.id || popup.width > Style.space(420) }
             }
             MouseArea {
@@ -1100,7 +1100,7 @@ BarWidget {
           width: parent.width
           implicitHeight: weatherCardCol.implicitHeight + Style.space(24)
           radius: Style.cornerRadius
-          color: Style.normalFillFor(Commons.Color.popups.text, Commons.Color.accent)
+          color: Qt.rgba(1,1,1,0.08)
           borderSpec: Border.controlSpec("normal", Commons.Color.popups.text, Commons.Color.accent)
           padding: Style.space(12)
           Column {
@@ -1119,7 +1119,7 @@ BarWidget {
                 id: weatherIconText
                 textFormat: Text.PlainText
                 text: root.weatherIcon
-                color: Commons.Color.accent
+                color: Commons.Color.popups.text
                 font.family: Style.font.family
                 font.pixelSize: Style.font.displayLarge
                 anchors.verticalCenter: parent.verticalCenter
@@ -1269,7 +1269,7 @@ BarWidget {
             width: Style.space(72)
             height: Style.space(72)
             radius: Style.spacing.labelGap
-            color: Style.normalFillFor(Commons.Color.popups.text, Commons.Color.accent)
+            color: Qt.rgba(1,1,1,0.08)
             borderSpec: Border.controlSpec("normal", Commons.Color.popups.text, Commons.Color.accent)
             SizedImage {
               anchors.fill: parent
@@ -1323,7 +1323,7 @@ BarWidget {
             Rectangle {
               height: parent.height
               radius: 3
-              color: Commons.Color.accent
+              color: Commons.Color.popups.text
               width: root.trackLen > 0 ? parent.width * Math.max(0, Math.min(1, root.trackPos / root.trackLen)) : 0
             }
             MouseArea {
@@ -1420,8 +1420,8 @@ BarWidget {
             width: popupContent.width
             implicitHeight: fileRow.implicitHeight + Style.space(16)
             radius: Style.cornerRadius
-            color: fileMa.containsMouse ? Style.hoverFillFor(Commons.Color.popups.text, Commons.Color.accent) : Style.normalFillFor(Commons.Color.popups.text, Commons.Color.accent)
-            borderSpec: Border.controlSpec(fileMa.containsMouse ? "hover-cursor" : "normal", Commons.Color.popups.text, Commons.Color.accent)
+            color: fileMa.containsMouse ? Qt.rgba(1,1,1,0.14) : Qt.rgba(1,1,1,0.08)
+            borderSpec: Border.controlSpec(fileMa.containsMouse ? "hover-cursor" : "normal", "#ffffff", "#ffffff")
             padding: Style.space(8)
 
             Row {
@@ -1510,7 +1510,7 @@ BarWidget {
             Text { textFormat: Text.PlainText; text: root.fmtPct(root.mon ? root.mon.cpu : null); color: Commons.Color.popups.text; font.family: Style.font.family; font.pixelSize: Style.font.bodySmall; horizontalAlignment: Text.AlignRight; width: parent.width - Style.space(128) }
           }
           Rectangle { width: parent.width; height: Style.space(6); radius: 3; color: Qt.rgba(1,1,1,0.08)
-            Rectangle { height: parent.height; radius: 3; color: Commons.Color.accent; width: parent.width * Math.max(0, Math.min(1, (root.mon && root.mon.cpu ? root.mon.cpu : 0) / 100)) }
+            Rectangle { height: parent.height; radius: 3; color: Commons.Color.popups.text; width: parent.width * Math.max(0, Math.min(1, (root.mon && root.mon.cpu ? root.mon.cpu : 0) / 100)) }
           }
         }
 
@@ -1522,7 +1522,7 @@ BarWidget {
             Text { textFormat: Text.PlainText; text: root.mon && root.mon.memory ? (root.fmtBytes(root.mon.memory.used) + " / " + root.fmtBytes(root.mon.memory.total)) : "—"; color: Commons.Color.popups.text; font.family: Style.font.family; font.pixelSize: Style.font.bodySmall; horizontalAlignment: Text.AlignRight; width: parent.width - Style.space(128) }
           }
           Rectangle { width: parent.width; height: Style.space(6); radius: 3; color: Qt.rgba(1,1,1,0.08)
-            Rectangle { height: parent.height; radius: 3; color: Commons.Color.accent; width: parent.width * Math.max(0, Math.min(1, (root.mon && root.mon.memory && root.mon.memory.percent ? root.mon.memory.percent : 0) / 100)) }
+            Rectangle { height: parent.height; radius: 3; color: Commons.Color.popups.text; width: parent.width * Math.max(0, Math.min(1, (root.mon && root.mon.memory && root.mon.memory.percent ? root.mon.memory.percent : 0) / 100)) }
           }
         }
 
@@ -1534,7 +1534,7 @@ BarWidget {
             Text { textFormat: Text.PlainText; text: root.mon && root.mon.disk ? (root.fmtBytes(root.mon.disk.used) + " / " + root.fmtBytes(root.mon.disk.total)) : "—"; color: Commons.Color.popups.text; font.family: Style.font.family; font.pixelSize: Style.font.bodySmall; horizontalAlignment: Text.AlignRight; width: parent.width - Style.space(128) }
           }
           Rectangle { width: parent.width; height: Style.space(6); radius: 3; color: Qt.rgba(1,1,1,0.08)
-            Rectangle { height: parent.height; radius: 3; color: Commons.Color.accent; width: parent.width * Math.max(0, Math.min(1, (root.mon && root.mon.disk && root.mon.disk.percent ? root.mon.disk.percent : 0) / 100)) }
+            Rectangle { height: parent.height; radius: 3; color: Commons.Color.popups.text; width: parent.width * Math.max(0, Math.min(1, (root.mon && root.mon.disk && root.mon.disk.percent ? root.mon.disk.percent : 0) / 100)) }
           }
         }
 
@@ -1546,7 +1546,7 @@ BarWidget {
             width: (parent.width - Style.space(12)) / 2
             implicitHeight: Math.max(tempCardCol.implicitHeight, netCardCol.implicitHeight) + Style.space(20)
             radius: Style.cornerRadius
-            color: Style.normalFillFor(Commons.Color.popups.text, Commons.Color.accent)
+            color: Qt.rgba(1,1,1,0.08)
             borderSpec: Border.controlSpec("normal", Commons.Color.popups.text, Commons.Color.accent)
             padding: Style.space(10)
             Column {
@@ -1558,7 +1558,7 @@ BarWidget {
               Row {
                 width: parent.width
                 spacing: Style.space(6)
-                Text { textFormat: Text.PlainText; text: "󰔏 " + strings.t("system.temp"); color: Qt.darker(Commons.Color.popups.text, 1.2); font.family: Style.font.family; font.pixelSize: Style.font.caption; width: parent.width - thermalBadge.implicitWidth - Style.space(6) }
+                Text { textFormat: Text.PlainText; text: "󰔏 " + strings.t("system.temp"); color: Qt.darker(Commons.Color.popups.text, 1.35); font.family: Style.font.family; font.pixelSize: Style.font.caption; width: parent.width - thermalBadge.implicitWidth - Style.space(6) }
                 Text { id: thermalBadge; textFormat: Text.PlainText; text: root.thermalLabel; color: root.thermalColor; font.family: Style.font.family; font.pixelSize: Style.font.caption; font.bold: true }
               }
               Text { textFormat: Text.PlainText; text: root.fmtTemp(root.cpuTemp); color: root.thermalLevel === "hot" ? root.thermalColor : Commons.Color.popups.text; font.family: Style.font.family; font.pixelSize: Style.font.subtitle; font.bold: true }
@@ -1569,7 +1569,7 @@ BarWidget {
             width: (parent.width - Style.space(12)) / 2
             implicitHeight: Math.max(tempCardCol.implicitHeight, netCardCol.implicitHeight) + Style.space(20)
             radius: Style.cornerRadius
-            color: Style.normalFillFor(Commons.Color.popups.text, Commons.Color.accent)
+            color: Qt.rgba(1,1,1,0.08)
             borderSpec: Border.controlSpec("normal", Commons.Color.popups.text, Commons.Color.accent)
             padding: Style.space(10)
             Column {
@@ -1578,7 +1578,7 @@ BarWidget {
               y: Style.space(10)
               width: parent.width - Style.space(20)
               spacing: Style.space(4)
-              Text { textFormat: Text.PlainText; text: "󰖩 " + strings.t("system.network"); color: Qt.darker(Commons.Color.popups.text, 1.2); font.family: Style.font.family; font.pixelSize: Style.font.caption }
+              Text { textFormat: Text.PlainText; text: "󰖩 " + strings.t("system.network"); color: Qt.darker(Commons.Color.popups.text, 1.35); font.family: Style.font.family; font.pixelSize: Style.font.caption }
               Text { textFormat: Text.PlainText; text: "↓ " + root.fmtRate(root.mon && root.mon.net ? root.mon.net.down : null); color: Commons.Color.popups.text; font.family: Style.font.family; font.pixelSize: Style.font.bodySmall }
               Text { textFormat: Text.PlainText; text: "↑ " + root.fmtRate(root.mon && root.mon.net ? root.mon.net.up : null); color: Commons.Color.popups.text; font.family: Style.font.family; font.pixelSize: Style.font.bodySmall }
             }
@@ -1590,7 +1590,7 @@ BarWidget {
           width: parent.width
           implicitHeight: thermalCtrlCol.implicitHeight + Style.space(20)
           radius: Style.cornerRadius
-          color: Style.normalFillFor(Commons.Color.popups.text, Commons.Color.accent)
+          color: Qt.rgba(1,1,1,0.08)
           borderSpec: Border.controlSpec("normal", Commons.Color.popups.text, Commons.Color.accent)
           padding: Style.space(10)
 
@@ -1607,7 +1607,7 @@ BarWidget {
               Text {
                 textFormat: Text.PlainText
                 text: "󰜗 " + strings.t("system.thermalControl")
-                color: Qt.darker(Commons.Color.popups.text, 1.2)
+                color: Qt.darker(Commons.Color.popups.text, 1.35)
                 font.family: Style.font.family
                 font.pixelSize: Style.font.caption
                 width: parent.width - profileStateText.implicitWidth - Style.space(6)
@@ -1616,7 +1616,7 @@ BarWidget {
                 id: profileStateText
                 textFormat: Text.PlainText
                 text: root.autoCoolEngaged ? strings.t("system.autoCoolActive") : ((root.mon && root.mon.platform_profile) ? String(root.mon.platform_profile) : (root.powerProfile || "—"))
-                color: root.autoCoolEngaged ? Commons.Color.accent : Qt.darker(Commons.Color.popups.text, 1.4)
+                color: root.autoCoolEngaged ? Commons.Color.accent : Commons.Color.popups.text
                 font.family: Style.font.family
                 font.pixelSize: Style.font.caption
                 font.bold: root.autoCoolEngaged
@@ -1638,8 +1638,8 @@ BarWidget {
                   width: (thermalCtrlCol.width - Style.space(12)) / 3
                   implicitHeight: modeInner.implicitHeight + Style.space(10)
                   radius: Style.cornerRadius
-                  color: active ? Style.selectedFillFor(Commons.Color.popups.text, Commons.Color.accent) : (modeMa.containsMouse ? Style.hoverFillFor(Commons.Color.popups.text, Commons.Color.accent) : Style.normalFillFor(Commons.Color.popups.text, Commons.Color.accent))
-                  borderSpec: active ? Border.controlSpec("selected", Commons.Color.popups.text, Commons.Color.accent) : Border.controlSpec("normal", Commons.Color.popups.text, Commons.Color.accent)
+                  color: active ? Qt.rgba(1,1,1,0.18) : (modeMa.containsMouse ? Qt.rgba(1,1,1,0.14) : Qt.rgba(1,1,1,0.08))
+                  borderSpec: active ? Border.controlSpec("selected", "#ffffff", Commons.Color.accent) : Border.controlSpec("normal", Commons.Color.popups.text, Commons.Color.accent)
 
                   Row {
                     id: modeInner
@@ -1667,8 +1667,8 @@ BarWidget {
                 width: thermalCtrlCol.width - thresholdPill.width - Style.space(8)
                 implicitHeight: autoCoolRow.implicitHeight + Style.space(10)
                 radius: Style.cornerRadius
-                color: root.autoCoolEnabled ? Style.selectedFillFor(Commons.Color.popups.text, Commons.Color.accent) : (autoMa.containsMouse ? Style.hoverFillFor(Commons.Color.popups.text, Commons.Color.accent) : "transparent")
-                borderSpec: root.autoCoolEnabled ? Border.controlSpec("selected", Commons.Color.popups.text, Commons.Color.accent) : Border.controlSpec("normal", Commons.Color.popups.text, Commons.Color.accent)
+                color: root.autoCoolEnabled ? Qt.rgba(1,1,1,0.18) : (autoMa.containsMouse ? Qt.rgba(1,1,1,0.14) : "transparent")
+                borderSpec: root.autoCoolEnabled ? Border.controlSpec("selected", "#ffffff", Commons.Color.accent) : Border.controlSpec("normal", Commons.Color.popups.text, Commons.Color.accent)
 
                 Row {
                   id: autoCoolRow
@@ -1676,7 +1676,7 @@ BarWidget {
                   y: Style.space(5)
                   width: parent.width - Style.space(16)
                   spacing: Style.space(6)
-                  Text { textFormat: Text.PlainText; text: root.autoCoolEnabled ? "󰄬" : "󰔡"; color: root.autoCoolEnabled ? Commons.Color.accent : Qt.darker(Commons.Color.popups.text, 1.4); font.family: Style.font.family; font.pixelSize: Style.font.caption }
+                  Text { textFormat: Text.PlainText; text: root.autoCoolEnabled ? "󰄬" : "󰔡"; color: root.autoCoolEnabled ? Commons.Color.accent : Qt.darker(Commons.Color.popups.text, 1.35); font.family: Style.font.family; font.pixelSize: Style.font.caption }
                   Text { textFormat: Text.PlainText; text: strings.t("system.autoCool"); color: Commons.Color.popups.text; font.family: Style.font.family; font.pixelSize: Style.font.caption; width: parent.width - Style.space(48); elide: Text.ElideRight }
                   Text { textFormat: Text.PlainText; text: root.autoCoolEnabled ? strings.t("toggle.on") : strings.t("toggle.off"); color: root.autoCoolEnabled ? Commons.Color.accent : Qt.darker(Commons.Color.popups.text, 1.5); font.family: Style.font.family; font.pixelSize: Style.font.caption; font.bold: root.autoCoolEnabled }
                 }
@@ -1697,7 +1697,7 @@ BarWidget {
                 width: Style.space(68)
                 implicitHeight: threshText.implicitHeight + Style.space(10)
                 radius: Style.cornerRadius
-                color: threshMa.containsMouse ? Style.hoverFillFor(Commons.Color.popups.text, Commons.Color.accent) : Style.normalFillFor(Commons.Color.popups.text, Commons.Color.accent)
+                color: threshMa.containsMouse ? Qt.rgba(1,1,1,0.14) : Qt.rgba(1,1,1,0.08)
                 borderSpec: Border.controlSpec("normal", Commons.Color.popups.text, Commons.Color.accent)
                 Text {
                   id: threshText
@@ -1750,8 +1750,8 @@ BarWidget {
               width: (toggleGrid.width - Style.space(40)) / 6
               height: width
               radius: Style.cornerRadius
-              color: modelData.active ? Style.selectedFillFor(Commons.Color.popups.text, Commons.Color.accent) : (iconMa.containsMouse ? Style.hoverFillFor(Commons.Color.popups.text, Commons.Color.accent) : Style.normalFillFor(Commons.Color.popups.text, Commons.Color.accent))
-              borderSpec: modelData.active ? Border.controlSpec("selected", Commons.Color.popups.text, Commons.Color.accent) : Border.controlSpec("normal", Commons.Color.popups.text, Commons.Color.accent)
+              color: modelData.active ? Qt.rgba(1,1,1,0.18) : (iconMa.containsMouse ? Qt.rgba(1,1,1,0.14) : Qt.rgba(1,1,1,0.08))
+              borderSpec: modelData.active ? Border.controlSpec("selected", "#ffffff", Commons.Color.accent) : Border.controlSpec("normal", Commons.Color.popups.text, Commons.Color.accent)
               Text {
                 anchors.centerIn: parent
                 textFormat: Text.PlainText
@@ -1810,7 +1810,7 @@ BarWidget {
             width: popupContent.width
             implicitHeight: notifCol.implicitHeight + Style.space(16)
             radius: Style.cornerRadius
-            color: Style.normalFillFor(Commons.Color.popups.text, Commons.Color.accent)
+            color: Qt.rgba(1,1,1,0.08)
             borderSpec: Border.controlSpec("normal", Commons.Color.popups.text, Commons.Color.accent)
             padding: Style.space(8)
 
