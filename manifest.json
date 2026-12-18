@@ -5,7 +5,7 @@
   "version": "3.0.1",
   "author": "nhatsondinh",
   "license": "MIT",
-  "description": "A compact screen-edge dynamic island with hover expand: weather, calendar, media controls, file tray, system monitor, thermal profiles, quick toggles, and notification history.",
+  "description": "A MenuBar-height Dynamic Island with live media, notification, and battery activities, plus weather, calendar, system monitor, and quick toggles.",
   "kinds": [
     "bar-widget"
   ],
@@ -14,7 +14,7 @@
   },
   "barWidget": {
     "displayName": "Dynamic Island",
-    "description": "Screen-edge dynamic island with weather, calendar, media, files, system monitor, thermal control, toggles, and notifications",
+    "description": "A MenuBar-height island with media, notification, and battery activities, weather, calendar, system monitor, thermal control, files, and quick toggles.",
     "category": "System",
     "allowMultiple": false,
     "defaultSection": "center"

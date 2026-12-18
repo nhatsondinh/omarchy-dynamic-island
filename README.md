@@ -1,18 +1,25 @@
 # Dynamic Island for Omarchy
 
-A compact, screen-edge Dynamic Island bar widget for **Omarchy 4.5 / 4.6+** (`omarchy-shell` / Quickshell). It rests flush against the edge of your display as a minimal pill and expands smoothly on hover (or click-to-pin) into a multi-tab hub.
+A compact Dynamic Island bar widget for **Omarchy 4.5 / 4.6+** (`omarchy-shell` / Quickshell). Its matte-black notch sits flush with the top MenuBar, shows live media, notification, and battery activity, and expands on hover or click-to-pin into a multi-tab hub.
 
 ![Dynamic Island preview](preview.png)
 
 ## Features
 
-- **Screen-edge pill with hover expand**: Anchors flush to the active bar edge (`top`, `bottom`, `left`, or `right`). Hover to open, move freely into the card, or left-click to pin/unpin. Middle-click toggles media play/pause.
-- **General tab**: Current date & time at the top, an opt-in structured weather card (icon, location, condition, temperature, feels-like, humidity, wind, daily min/max) via Open-Meteo with `omarchy-weather-status` fallback, and a compact monthly calendar. Weather requests stay off until enabled; a configured Omarchy location is used first, and automatic IP-based location is used only after opt-in.
-- **Media tab**: Live MPRIS / `playerctl` track info, album art, seekable progress bar, and playback controls.
+- **Responsive notch**: Matte-black, half-pill silhouette aligned to the MenuBar height; width scales to 6/26 of the screen. Hover to open, click to pin/unpin, and middle-click to play or pause.
+- **Multiple live activities**: Cycle between media, recent notifications, and battery state. Charging and low battery (20% or less while discharging) surface the percentage automatically.
+- **Live media status**: MPRIS / `playerctl` track information and album art, an audio-reactive waveform, plus CPU usage and temperature beside it. The expanded Media tab includes a seekable progress bar and playback controls.
+- **General tab**: Date and clock in the popup header, an opt-in structured weather card (icon, location, condition, temperature, feels-like, humidity, wind, daily min/max) via Open-Meteo with `omarchy-weather-status` fallback, and a compact monthly calendar. Weather requests stay off until enabled; a configured Omarchy location is used first, and automatic IP-based location is used only after opt-in.
 - **Files tab**: Lightweight file reference tray stored in `$XDG_STATE_HOME/omarchy/plugins/io.github.nhatsondinh.dynamic-island/files.json` with quick-add from `~/Downloads`.
 - **System tab**: Live CPU, Memory, Storage, Network throughput, prioritized `hwmon` temperature sensors (`coretemp`, `nvme`, `iwlwifi`, `acpitz`), and **Thermal control** (3-mode `power-saver` / `balanced` / `performance` switcher + optional **Auto cool-down** guard with configurable threshold).
 - **Toggles tab**: Stay awake, Do Not Disturb, Night light, Screen recording, Dictation, and plugin reload.
-- **Notify tab**: Recent Omarchy notification history viewer and quick clear.
+- **Notify tab**: Recent notification history sorted newest-first and grouped by app, with per-notification deletion and quick clear.
+
+## What changed since 1.0.0
+
+- **2.0.0** added the audio-reactive waveform and compact CPU / temperature readings to the bar.
+- **2.1.0** introduced the glass appearance with colors that follow the active system theme.
+- **3.0.0–3.0.1** reshaped the pill into a MenuBar-height notch, added cycling media / notification / battery activities, and improved notification sorting, grouping, and individual deletion. The General date and clock now sit in the popup header.
 
 ## Installation
 
@@ -28,7 +35,7 @@ omarchy bar put io.github.nhatsondinh.dynamic-island --section center
 - **Hover** over the screen-edge pill to expand the Dynamic Island popup.
 - **Left-click** the pill while open to pin it (`click` mode — click outside or click the pill again to dismiss).
 - **Middle-click** the pill to play/pause media.
-- Switch tabs along the top row (`General`, `Media`, `Files`, `System`, `Toggles`, `Notify`).
+- Click the pill to cycle active media, notification, and battery activities. Switch popup tabs along the top row (`General`, `Media`, `Files`, `System`, `Toggles`, `Notify`).
 
 ## External Dependencies
 
