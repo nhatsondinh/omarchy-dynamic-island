@@ -78,5 +78,6 @@
   "notifications.title": "Notifications",
   "notifications.empty": "No notifications in history.",
   "notifications.clear": "Clear history",
+  "notifications.delete": "Delete this notification",
   "notifications.app": "App"
 }

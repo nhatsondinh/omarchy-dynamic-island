@@ -1,4 +1,6 @@
 import QtQuick
+import QtQuick.Shapes
+import QtQuick.Window
 import Quickshell
 import Quickshell.Io
 import Quickshell.Services.Mpris
@@ -40,6 +42,15 @@ BarWidget {
   readonly property real audioLevel: Math.max(0, Math.min(1, Number(audioPeakMonitor.peak) || 0))
   readonly property color capsuleForeground: Commons.Color.bar.text
   readonly property color capsuleBackground: Commons.Color.bar.background
+  readonly property var batteryDevice: UPower.displayDevice
+  readonly property bool batteryPresent: !!(batteryDevice && batteryDevice.isPresent)
+  readonly property int batteryPercent: batteryPresent
+    ? Math.round(Math.max(0, Math.min(1, Number(batteryDevice.percentage) || 0)) * 100)
+    : 0
+  readonly property bool batteryCharging: batteryPresent && !UPower.onBattery
+    && (batteryDevice.state === UPowerDeviceState.Charging || batteryDevice.state === UPowerDeviceState.PendingCharge)
+  readonly property bool batteryLow: batteryPresent && UPower.onBattery
+    && batteryDevice.state === UPowerDeviceState.Discharging && batteryPercent <= 20
 
   PwNodePeakMonitor {
     id: audioPeakMonitor
@@ -227,7 +238,59 @@ BarWidget {
   property bool notificationStorePrimed: false
   readonly property double notificationWatchStartedAt: Date.now() / 1000
   property string centerNotificationText: ""
+  property int activeActivityIndex: 0
+  readonly property var activeActivities: {
+    var items = []
+    if (root.hasMedia) items.push({ id: "media", icon: "󰝚", text: root.trackTitle || root.trackArtist || root.player.identity || "Now playing" })
+    if (root.centerNotificationText !== "") items.push({ id: "notification", icon: "󰂚", text: root.centerNotificationText })
+    if (root.batteryCharging || root.batteryLow) items.push({
+      id: "battery",
+      icon: root.batteryCharging ? "󰂄" : "󰁺",
+      text: String(root.batteryPercent) + "%"
+    })
+    return items
+  }
+  readonly property var currentActivity: {
+    var items = root.activeActivities
+    if (!items.length) return null
+    var index = Math.max(0, Math.min(root.activeActivityIndex, items.length - 1))
+    return items[index]
+  }
+  function cycleActivity() {
+    if (root.activeActivities.length > 1) {
+      root.activeActivityIndex = (root.activeActivityIndex + 1) % root.activeActivities.length
+    } else {
+      root.openPopup(true)
+    }
+  }
+  function showActivity(id) {
+    var items = root.activeActivities
+    for (var i = 0; i < items.length; i++) {
+      if (items[i].id === id) {
+        root.activeActivityIndex = i
+        return
+      }
+    }
+  }
+  onBatteryChargingChanged: if (root.batteryCharging) root.showActivity("battery")
+  onBatteryLowChanged: if (root.batteryLow) root.showActivity("battery")
+  function notificationTime(value) {
+    var seconds = Number(value)
+    if (!isFinite(seconds) || seconds <= 0) return ""
+    var date = new Date(seconds > 1000000000000 ? seconds : seconds * 1000)
+    return Qt.formatTime(date, "HH:mm")
+  }
   function refreshNotifications() { notifProc.running = true }
+  function deleteNotification(key) {
+    var target = String(key || "")
+    if (!target || deleteNotifProc.running) return
+    deleteNotifProc.command = [
+      "/usr/bin/python3", "-c",
+      "import json,os,pathlib,sys; p=pathlib.Path(os.environ.get('XDG_STATE_HOME',os.path.expanduser('~/.local/state')))/'omarchy/notifications/history.json'; rows=json.loads(p.read_text()) if p.exists() else []; target=sys.argv[1]; kept=[n for n in rows if not isinstance(n,dict) or str(n.get('key') if n.get('key') is not None else (n.get('originalId') or '')) != target]; p.write_text(json.dumps(kept,ensure_ascii=False))",
+      target
+    ]
+    deleteNotifProc.running = true
+  }
   function clearNotifications() { clearNotifProc.running = true }
   function readLiveNotifications() {
     if (!liveNotifProc.running) liveNotifProc.running = true
@@ -236,6 +299,7 @@ BarWidget {
     var value = String(text || "").replace(/[\r\n\t]+/g, " ").trim()
     if (!value) return
     root.centerNotificationText = value
+    root.activeActivityIndex = root.hasMedia ? 1 : 0
     centerNotificationTimer.restart()
   }
   function acceptLiveNotifications(rows) {
@@ -413,7 +477,7 @@ BarWidget {
     onTriggered: root.syncMediaPosition()
   }
 
-  Component.onCompleted: { refreshToggles(); refreshPowerProfile(); loadTray(); loadWeatherPreference(); readLiveNotifications(); if (!monPoll.running) monPoll.running = true; mediaPoll.running = true }
+  Component.onCompleted: { refreshToggles(); refreshPowerProfile(); loadTray(); loadWeatherPreference(); readLiveNotifications(); if (!monPoll.running) monPoll.running = true; mediaPoll.running = true; if (batteryCharging || batteryLow) showActivity("battery") }
 
   // ---- fallback media probe (works even when shell media service misses a player) ----
   function refreshMediaFallback() { if (!mediaPoll.running) mediaPoll.running = true }
@@ -606,7 +670,7 @@ BarWidget {
   Timer { interval: 5000; running: root.popupOpen && root.tab === "notifications"; repeat: true; onTriggered: root.refreshNotifications() }
   Process {
     id: notifProc
-    command: ["bash","-lc","python3 - <<'PY'\nimport json, os, pathlib\np = pathlib.Path(os.path.expanduser('~/.local/state/omarchy/notifications/history.json'))\ntry:\n    items = json.loads(p.read_text() or '[]')\nexcept Exception:\n    items = []\nout=[]\nfor n in reversed(items[-20:]):\n    out.append({\n      'app': str(n.get('app') or n.get('app_name') or ''),\n      'summary': str(n.get('summary') or ''),\n      'body': str(n.get('body') or n.get('bodyLine') or ''),\n      'time': n.get('ts') or n.get('time') or n.get('closed_ts') or 0,\n    })\nprint(json.dumps(out[:12]))\nPY"]
+    command: ["bash", "-lc", "python3 - <<'PY'\nimport json, os, pathlib\nstate_home = pathlib.Path(os.environ.get('XDG_STATE_HOME', str(pathlib.Path.home() / '.local/state')))\np = state_home / 'omarchy/notifications/history.json'\ntry:\n    items = json.loads(p.read_text() or '[]')\nexcept Exception:\n    items = []\ndef timestamp(n):\n    try:\n        value = float(n.get('ts') or n.get('time') or n.get('closed_ts') or 0)\n        return value / 1000 if value > 1000000000000 else value\n    except (TypeError, ValueError):\n        return 0\nnormalized = []\nfor n in items if isinstance(items, list) else []:\n    if not isinstance(n, dict):\n        continue\n    normalized.append({\n        'app': str(n.get('app') or n.get('app_name') or 'Unknown app').strip() or 'Unknown app',\n        'key': str(n.get('key') if n.get('key') is not None else (n.get('originalId') or '')),\n        'summary': str(n.get('summary') or ''),\n        'body': str(n.get('body') or n.get('bodyLine') or ''),\n        'time': timestamp(n),\n    })\nnormalized.sort(key=lambda n: n['time'], reverse=True)\ngroups = []\nby_app = {}\nfor n in normalized[:100]:\n    key = n['app'].casefold()\n    if key not in by_app:\n        by_app[key] = {'app': n['app'], 'count': 0, 'time': n['time'], 'items': []}\n        groups.append(by_app[key])\n    group = by_app[key]\n    group['count'] += 1\n    if len(group['items']) < 3:\n        group['items'].append(n)\nprint(json.dumps(groups[:12], ensure_ascii=False))\nPY"]
     stdout: StdioCollector {
       id: notifOut
       waitForEnd: true
@@ -619,8 +683,13 @@ BarWidget {
     }
   }
   Process {
+    id: deleteNotifProc
+    command: ["true"]
+    onExited: root.refreshNotifications()
+  }
+  Process {
     id: clearNotifProc
-    command: ["bash","-lc","echo '[]' > ~/.local/state/omarchy/notifications/history.json"]
+    command: ["bash", "-lc", "state_dir=\"${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/notifications\"; mkdir -p \"$state_dir\"; printf '[]' > \"$state_dir/history.json\""]
     onExited: root.refreshNotifications()
   }
   Process {
@@ -697,53 +766,62 @@ BarWidget {
 
   Item {
     id: pill
-    anchors.centerIn: parent
-    implicitWidth: root.vertical ? root.barSize : Style.space(300)
-    implicitHeight: root.vertical ? Style.space(64) : root.barSize
+    anchors.horizontalCenter: parent.horizontalCenter
+    anchors.top: parent.top
+    implicitWidth: root.vertical ? root.barSize : Screen.width * 6 / 26
+    implicitHeight: Style.space(60)
 
-    Rectangle {
+    Shape {
       id: capsule
       anchors.fill: parent
       visible: !root.vertical
-      radius: height / 2
-      color: Qt.rgba(root.capsuleBackground.r, root.capsuleBackground.g, root.capsuleBackground.b, root.popupOpen ? 0.54 : 0.30)
-      border.width: 1
-      border.color: root.popupOpen ? Commons.Color.accent : Qt.rgba(root.capsuleForeground.r, root.capsuleForeground.g, root.capsuleForeground.b, 0.42)
-      Behavior on color { ColorAnimation { duration: Style.duration(180) } }
-      Behavior on border.color { ColorAnimation { duration: Style.duration(180) } }
+      preferredRendererType: Shape.CurveRenderer
+      property color color: "#090a0c"
 
-      Rectangle {
-        anchors.fill: parent
-        radius: parent.radius
-        gradient: Gradient {
-          GradientStop { position: 0.0; color: Qt.rgba(root.capsuleForeground.r, root.capsuleForeground.g, root.capsuleForeground.b, 0.18) }
-          GradientStop { position: 0.42; color: "transparent" }
-          GradientStop { position: 1.0; color: Qt.rgba(root.capsuleForeground.r, root.capsuleForeground.g, root.capsuleForeground.b, 0.06) }
+      ShapePath {
+        id: capsulePath
+        strokeWidth: 0
+        fillColor: capsule.color
+        startX: 0
+        startY: 0
+        PathLine { x: capsule.width; y: 0 }
+        PathLine { x: capsule.width; y: capsule.height - Style.space(40) }
+        PathCubic {
+          x: capsule.width - Style.space(40); y: capsule.height
+          control1X: capsule.width; control1Y: capsule.height - Style.space(18)
+          control2X: capsule.width - Style.space(18); control2Y: capsule.height
         }
+        PathLine { x: Style.space(40); y: capsule.height }
+        PathCubic {
+          x: 0; y: capsule.height - Style.space(40)
+          control1X: Style.space(18); control1Y: capsule.height
+          control2X: 0; control2Y: capsule.height - Style.space(18)
+        }
+        PathLine { x: 0; y: 0 }
       }
 
       Row {
         anchors.fill: parent
-        anchors.leftMargin: Style.space(9)
-        anchors.rightMargin: Style.space(12)
+        anchors.leftMargin: Style.space(18)
+        anchors.rightMargin: Style.space(18)
         spacing: Style.space(10)
 
         Item {
-          width: Style.space(28)
+          width: Style.space(34)
           height: parent.height
           anchors.verticalCenter: parent.verticalCenter
 
           Rectangle {
             anchors.centerIn: parent
-            width: Style.space(27)
+            width: Style.space(32)
             height: width
-            radius: Style.space(7)
+            radius: Style.space(8)
             color: Qt.rgba(Commons.Color.accent.r, Commons.Color.accent.g, Commons.Color.accent.b, 0.24)
           }
 
           Image {
             anchors.centerIn: parent
-            width: Style.space(27)
+            width: Style.space(32)
             height: width
             source: root.hasMedia ? root.trackArt : ""
             fillMode: Image.PreserveAspectCrop
@@ -756,22 +834,46 @@ BarWidget {
           Text {
             anchors.centerIn: parent
             textFormat: Text.PlainText
-            text: root.centerNotificationText !== "" ? "󰂚" : (root.hasMedia ? "󰝚" : "󰍉")
+            text: root.currentActivity ? root.currentActivity.icon : "󰍉"
             color: Commons.Color.accent
             font.family: Style.font.family
             font.pixelSize: Style.font.icon
             visible: !(root.hasMedia && root.trackArt !== "")
           }
+
+          Rectangle {
+            visible: root.hasMedia && ((root.currentActivity && root.currentActivity.id === "battery") || (root.centerNotificationText !== "" && root.currentActivity && root.currentActivity.id === "notification"))
+            width: Style.space(13)
+            height: width
+            radius: width / 2
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            color: Commons.Color.accent
+            border.width: 1
+            border.color: capsule.color
+            Text {
+              anchors.centerIn: parent
+              textFormat: Text.PlainText
+              text: root.currentActivity && root.currentActivity.id === "battery" ? root.currentActivity.icon : "!"
+              color: root.capsuleBackground
+              font.family: Style.font.family
+              font.pixelSize: Style.font.caption
+              font.bold: true
+            }
+          }
         }
 
         Text {
-          width: Math.max(Style.space(36), parent.width - Style.space(28) - Style.space(100) - parent.spacing * 2)
+          width: Math.max(Style.space(36), parent.width - Style.space(34) - rightGroup.implicitWidth - parent.spacing * 2)
           height: parent.height
           verticalAlignment: Text.AlignVCenter
           horizontalAlignment: Text.AlignHCenter
           textFormat: Text.PlainText
           elide: Text.ElideRight
-          text: root.centerNotificationText !== "" ? root.centerNotificationText : (root.hasMedia ? root.trackTitle : "")
+          text: root.currentActivity
+            ? (root.activeActivities.length > 1
+              ? (String(root.activeActivityIndex + 1) + "/" + String(root.activeActivities.length) + " · ") : "") + root.currentActivity.text
+            : ""
           color: root.capsuleForeground
           font.family: Style.font.family
           font.pixelSize: Style.font.bodySmall
@@ -779,9 +881,9 @@ BarWidget {
         }
 
         Row {
-          width: Style.space(100)
+          id: rightGroup
           height: parent.height
-          spacing: Style.space(4)
+          spacing: Style.space(10)
 
           Row {
             width: Style.space(39)
@@ -812,33 +914,29 @@ BarWidget {
             anchors.verticalCenter: parent.verticalCenter
           }
 
-          Column {
-            width: Style.space(48)
+          Row {
             height: parent.height
-            spacing: 0
+            spacing: Style.space(3)
             anchors.verticalCenter: parent.verticalCenter
 
             Text {
-              width: parent.width
-              height: parent.height / 2
-              verticalAlignment: Text.AlignBottom
+              height: parent.height
+              verticalAlignment: Text.AlignVCenter
               textFormat: Text.PlainText
-              text: "CPU " + root.fmtPct(root.mon ? root.mon.cpu : null)
+              text: root.fmtPct(root.mon ? root.mon.cpu : null)
               color: root.capsuleForeground
               font.family: Style.font.family
-              font.pixelSize: Style.font.caption
-              elide: Text.ElideRight
+              font.pixelSize: Style.font.bodySmall
             }
 
             Text {
-              width: parent.width
-              height: parent.height / 2
-              verticalAlignment: Text.AlignTop
+              height: parent.height
+              verticalAlignment: Text.AlignVCenter
               textFormat: Text.PlainText
               text: root.fmtTemp(root.cpuTemp)
               color: root.capsuleForeground
               font.family: Style.font.family
-              font.pixelSize: Style.font.caption
+              font.pixelSize: Style.font.bodySmall
             }
           }
         }
@@ -860,9 +958,10 @@ BarWidget {
         }
         onClicked: function(mouse) {
           if (mouse.button === Qt.MiddleButton) root.mediaAction("playPause")
+          else if (mouse.button === Qt.RightButton) root.openPopup(true)
           else if (root.pinnedOpen) root.close()
           else if (root.popupOpen) root.pinnedOpen = true
-          else root.openPopup(true)
+          else root.cycleActivity()
         }
       }
     }
@@ -929,9 +1028,14 @@ BarWidget {
       // header / tabs
       Row {
         width: parent.width
-        spacing: Style.space(6)
+        height: Math.max(tabButtons.implicitHeight, dateTimeBlock.implicitHeight)
+        spacing: Style.space(10)
 
-        Repeater {
+        Row {
+          id: tabButtons
+          spacing: Style.space(6)
+
+          Repeater {
           model: [
             { id: "general", icon: "󰖕", label: strings.t("tab.general") },
             { id: "media", icon: "󰝚", label: strings.t("tab.media") },
@@ -972,6 +1076,33 @@ BarWidget {
             }
           }
         }
+        }
+
+        Column {
+          id: dateTimeBlock
+          width: Math.max(0, parent.width - tabButtons.implicitWidth - parent.spacing)
+          spacing: 0
+          anchors.verticalCenter: parent.verticalCenter
+          Text {
+            width: parent.width
+            horizontalAlignment: Text.AlignRight
+            textFormat: Text.PlainText
+            text: root.now.toLocaleDateString(Qt.locale(Commons.I18n.formatLocale), "ddd, d MMM")
+            color: Qt.darker(Commons.Color.popups.text, 1.3)
+            font.family: Style.font.family
+            font.pixelSize: Style.font.caption
+          }
+          Text {
+            width: parent.width
+            horizontalAlignment: Text.AlignRight
+            textFormat: Text.PlainText
+            text: root.now.toLocaleTimeString(Qt.locale(Commons.I18n.formatLocale), "HH:mm")
+            color: Commons.Color.popups.text
+            font.family: Style.font.family
+            font.pixelSize: Style.font.bodySmall
+            font.bold: true
+          }
+        }
       }
 
       PanelSeparator { foreground: Commons.Color.popups.text }
@@ -981,16 +1112,6 @@ BarWidget {
         visible: root.tab === "general"
         width: parent.width
         spacing: Style.space(8)
-
-        Text {
-          textFormat: Text.PlainText
-          width: parent.width
-          wrapMode: Text.WordWrap
-          text: root.now.toLocaleDateString(Qt.locale(Commons.I18n.formatLocale), "dddd, d MMMM yyyy") + "  ·  " + root.now.toLocaleTimeString(Qt.locale(Commons.I18n.formatLocale), "HH:mm")
-          color: Qt.darker(Commons.Color.popups.text, 1.3)
-          font.family: Style.font.family
-          font.pixelSize: Style.font.caption
-        }
 
         Text { textFormat: Text.PlainText; text: strings.t("general.title"); color: Commons.Color.popups.text; font.family: Style.font.family; font.pixelSize: Style.font.subtitle; font.bold: true }
 
@@ -1711,14 +1832,91 @@ BarWidget {
             color: Style.normalFillFor(Commons.Color.popups.text, Commons.Color.accent)
             borderSpec: Border.controlSpec("normal", Commons.Color.popups.text, Commons.Color.accent)
             padding: Style.space(8)
+
             Column {
               id: notifCol
               x: Style.space(8)
               y: Style.space(8)
               width: parent.width - Style.space(16)
-              spacing: Style.space(2)
-              Text { textFormat: Text.PlainText; width: parent.width; elide: Text.ElideRight; text: (modelData.app || strings.t("notifications.app")) + (modelData.summary ? " · " + modelData.summary : ""); color: Commons.Color.popups.text; font.family: Style.font.family; font.pixelSize: Style.font.bodySmall; font.bold: true }
-              Text { visible: (modelData.body || "") !== ""; textFormat: Text.PlainText; width: parent.width; wrapMode: Text.WordWrap; maximumLineCount: 3; elide: Text.ElideRight; text: modelData.body || ""; color: Qt.darker(Commons.Color.popups.text, 1.3); font.family: Style.font.family; font.pixelSize: Style.font.caption }
+              spacing: Style.space(6)
+
+              Row {
+                width: parent.width
+                spacing: Style.space(6)
+                Text {
+                  width: parent.width - appCount.implicitWidth - parent.spacing
+                  height: appCount.height
+                  verticalAlignment: Text.AlignVCenter
+                  textFormat: Text.PlainText
+                  elide: Text.ElideRight
+                  text: modelData.app || strings.t("notifications.app")
+                  color: Commons.Color.popups.text
+                  font.family: Style.font.family
+                  font.pixelSize: Style.font.bodySmall
+                  font.bold: true
+                }
+                Text {
+                  id: appCount
+                  textFormat: Text.PlainText
+                  text: String(modelData.count || 1)
+                  color: Qt.darker(Commons.Color.popups.text, 1.3)
+                  font.family: Style.font.family
+                  font.pixelSize: Style.font.caption
+                }
+              }
+
+              Repeater {
+                model: modelData.items || []
+                delegate: Column {
+                  required property var modelData
+                  width: notifCol.width
+                  spacing: Style.space(2)
+
+                  Row {
+                    width: parent.width
+                    spacing: Style.space(6)
+                    Text {
+                      width: parent.width - itemTime.implicitWidth - deleteButton.implicitWidth - parent.spacing * 2
+                      visible: (modelData.summary || "") !== ""
+                      textFormat: Text.PlainText
+                      elide: Text.ElideRight
+                      text: modelData.summary || ""
+                      color: Commons.Color.popups.text
+                      font.family: Style.font.family
+                      font.pixelSize: Style.font.bodySmall
+                      font.bold: true
+                    }
+                    Text {
+                      id: itemTime
+                      textFormat: Text.PlainText
+                      text: root.notificationTime(modelData.time)
+                      color: Qt.darker(Commons.Color.popups.text, 1.5)
+                      font.family: Style.font.family
+                      font.pixelSize: Style.font.caption
+                    }
+                    PanelActionButton {
+                      id: deleteButton
+                      visible: !!modelData.key
+                      iconText: "󰆴"
+                      tooltipText: strings.t("notifications.delete")
+                      foreground: Commons.Color.popups.text
+                      onClicked: root.deleteNotification(modelData.key)
+                    }
+                  }
+                  Text {
+                    visible: (modelData.body || "") !== ""
+                    textFormat: Text.PlainText
+                    width: parent.width
+                    wrapMode: Text.WordWrap
+                    maximumLineCount: 3
+                    elide: Text.ElideRight
+                    text: modelData.body || ""
+                    color: Qt.darker(Commons.Color.popups.text, 1.3)
+                    font.family: Style.font.family
+                    font.pixelSize: Style.font.caption
+                  }
+                }
+              }
             }
           }
         }
