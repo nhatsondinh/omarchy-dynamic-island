@@ -2,10 +2,10 @@
   "schemaVersion": 1,
   "id": "io.github.nhatsondinh.dynamic-island",
   "name": "Dynamic Island",
-  "version": "3.0.2",
+  "version": "3.1.0",
   "author": "nhatsondinh",
   "license": "MIT",
-  "description": "A MenuBar-height Dynamic Island with live media, notification, and battery activities, plus weather, calendar, system monitor, and quick toggles.",
+  "description": "A MenuBar-height Dynamic Island with live media, notification, and battery activities, plus weather, calendar, memory saver, cache cleanup, system monitor, and quick toggles.",
   "kinds": [
     "bar-widget"
   ],
@@ -14,7 +14,7 @@
   },
   "barWidget": {
     "displayName": "Dynamic Island",
-    "description": "A MenuBar-height island with media, notification, and battery activities, weather, calendar, system monitor, thermal control, files, and quick toggles.",
+    "description": "A MenuBar-height island with media, notification, and battery activities, weather, calendar, memory saver, Clean RAM, system monitor, thermal control, files, and quick toggles.",
     "category": "System",
     "allowMultiple": false,
     "defaultSection": "center"

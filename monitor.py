@@ -37,10 +37,17 @@ def mem():
     total = fields.get('MemTotal', 0)
     avail = fields.get('MemAvailable', fields.get('MemFree', 0))
     used = max(0, total - avail)
+    swap_total = fields.get('SwapTotal', 0)
+    swap_free = fields.get('SwapFree', 0)
+    swap_used = max(0, swap_total - swap_free)
     return {
         'total': total,
         'used': used,
+        'available': avail,
         'percent': round(100.0 * used / total, 1) if total else None,
+        'swap_total': swap_total,
+        'swap_used': swap_used,
+        'swap_percent': round(100.0 * swap_used / swap_total, 1) if swap_total else 0,
     }
 
 def disk():

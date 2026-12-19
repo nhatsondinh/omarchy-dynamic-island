@@ -18,6 +18,7 @@ BarWidget {
   readonly property string monitorScript: decodeURIComponent(Qt.resolvedUrl("monitor.py").toString().replace(/^file:\/\//, ""))
   readonly property string weatherScript: decodeURIComponent(Qt.resolvedUrl("weather.py").toString().replace(/^file:\/\//, ""))
   readonly property string notificationHistoryScript: decodeURIComponent(Qt.resolvedUrl("notification_history.py").toString().replace(/^file:\/\//, ""))
+  readonly property string memorySaverScript: decodeURIComponent(Qt.resolvedUrl("memory_saver.py").toString().replace(/^file:\/\//, ""))
   readonly property var mprisPlayers: Mpris.players ? Mpris.players.values : []
   readonly property var mprisActive: {
     var picked = null
@@ -114,6 +115,16 @@ BarWidget {
   // monitor snapshot from monitor.py
   property var mon: ({ cpu: null, memory: null, disk: null, temp: ({max:null,items:[]}), net: ({down:null,up:null}), platform_profile: "" })
   property bool monReady: false
+  property var memoryProcesses: []
+  property bool memorySaverExpanded: false
+  property bool memoryConfirmOpen: false
+  property bool memoryCleanConfirmOpen: false
+  property bool memoryCleanRunning: false
+  property string memoryCleanStatus: ""
+  property int selectedMemoryPid: 0
+  property int selectedMemoryStartTime: 0
+  property string selectedMemoryName: ""
+  property string selectedMemorySize: ""
 
   // thermal & power profile control
   property string powerProfile: ""
@@ -342,6 +353,72 @@ BarWidget {
   }
   function fmtRate(v) { return fmtBytes(v) + "/s" }
   function fmtTemp(v) { return (v === null || v === undefined) ? "—" : Commons.I18n.formatNumber(Math.round(v)) + "°C" }
+  function toggleMemorySaver() {
+    memorySaverExpanded = !memorySaverExpanded
+    if (memorySaverExpanded) refreshMemoryProcesses()
+  }
+  function refreshMemoryProcesses() {
+    if (!memoryProcessesProc.running) memoryProcessesProc.running = true
+  }
+  function requestEndMemoryProcess(process) {
+    if (!process) return
+    memoryCleanConfirmOpen = false
+    selectedMemoryPid = Number(process.pid) || 0
+    selectedMemoryStartTime = Number(process.startTime) || 0
+    selectedMemoryName = String(process.name || "")
+    selectedMemorySize = fmtBytes(process.rss)
+    memoryConfirmOpen = selectedMemoryPid > 1 && selectedMemoryStartTime > 0
+  }
+  function confirmEndMemoryProcess() {
+    memoryConfirmOpen = false
+    if (selectedMemoryPid <= 1 || selectedMemoryStartTime <= 0 || memoryProcessAction.running) return
+    memoryProcessAction.command = ["/usr/bin/python3", root.memorySaverScript, "terminate", String(selectedMemoryPid), String(selectedMemoryStartTime)]
+    memoryProcessAction.running = true
+  }
+  function requestCleanRam() {
+    memoryConfirmOpen = false
+    memoryCleanStatus = ""
+    memoryCleanConfirmOpen = true
+  }
+  function confirmCleanRam() {
+    memoryCleanConfirmOpen = false
+    if (memoryCleanAction.running) return
+    memoryCleanRunning = true
+    memoryCleanStatus = strings.t("system.memoryCleaning")
+    memoryCleanAction.running = true
+  }
+  function handleMemoryCleanResult(exitCode, output) {
+    memoryCleanRunning = false
+    if (!monPoll.running) monPoll.running = true
+    if (exitCode !== 0) {
+      memoryCleanStatus = strings.t("system.memoryCleanCanceled")
+      return
+    }
+    var result
+    try { result = JSON.parse(String(output || "")) } catch (e) { result = null }
+    if (!result || !result.ok) {
+      memoryCleanStatus = strings.t("system.memoryCleanCanceled")
+      return
+    }
+    if (!result.measured) {
+      memoryCleanStatus = strings.t("system.memoryCleanMeasurementUnavailable")
+      return
+    }
+    var delta = Number(result.available_delta)
+    var total = Number(result.total_bytes)
+    if (!isFinite(delta) || !isFinite(total) || total <= 0) {
+      memoryCleanStatus = strings.t("system.memoryCleanMeasurementUnavailable")
+      return
+    }
+    if (delta === 0) {
+      memoryCleanStatus = strings.t("system.memoryCleanDoneNoChange")
+      return
+    }
+    var amount = fmtBytes(Math.abs(delta))
+    var percent = Commons.I18n.formatNumber(Math.abs(delta) * 100 / total, 1)
+    memoryCleanStatus = strings.t(delta > 0 ? "system.memoryCleanDoneIncrease" : "system.memoryCleanDoneDecrease")
+      .arg(amount).arg(percent)
+  }
 
   function refreshToggles() {
     awakeCheck.running = true
@@ -1499,6 +1576,35 @@ BarWidget {
         Text { textFormat: Text.PlainText; text: strings.t("system.title"); color: Commons.Color.popups.text; font.family: Style.font.family; font.pixelSize: Style.font.subtitle; font.bold: true }
         Text { visible: !root.monReady; textFormat: Text.PlainText; text: strings.t("system.loading"); color: Qt.darker(Commons.Color.popups.text, 1.5); font.family: Style.font.family; font.pixelSize: Style.font.caption }
 
+        Process {
+          id: memoryProcessesProc
+          command: ["/usr/bin/python3", root.memorySaverScript, "list"]
+          stdout: StdioCollector {
+            id: memoryProcessesOut
+            waitForEnd: true
+            onStreamFinished: {
+              try {
+                var rows = JSON.parse(String(memoryProcessesOut.text || text || "[]"))
+                root.memoryProcesses = Array.isArray(rows) ? rows : []
+              } catch (e) { root.memoryProcesses = [] }
+            }
+          }
+        }
+        Process {
+          id: memoryProcessAction
+          command: ["true"]
+          onExited: root.refreshMemoryProcesses()
+        }
+        Process {
+          id: memoryCleanAction
+          command: ["/usr/bin/python3", root.memorySaverScript, "clean"]
+          stdout: StdioCollector {
+            id: memoryCleanOut
+            waitForEnd: true
+          }
+          onExited: function(code) { root.handleMemoryCleanResult(code, memoryCleanOut.text) }
+        }
+
         // CPU
         Column {
           width: parent.width; spacing: Style.space(4)
@@ -1520,6 +1626,173 @@ BarWidget {
           }
           Rectangle { width: parent.width; height: Style.space(6); radius: 3; color: Qt.rgba(1,1,1,0.08)
             Rectangle { height: parent.height; radius: 3; color: Commons.Color.popups.text; width: parent.width * Math.max(0, Math.min(1, (root.mon && root.mon.memory && root.mon.memory.percent ? root.mon.memory.percent : 0) / 100)) }
+          }
+          Row {
+            width: parent.width
+            Text {
+              textFormat: Text.PlainText
+              text: strings.t("system.memoryAvailable").arg(root.fmtBytes(root.mon && root.mon.memory ? root.mon.memory.available : null))
+              color: Qt.darker(Commons.Color.popups.text, 1.4)
+              font.family: Style.font.family
+              font.pixelSize: Style.font.caption
+              width: parent.width / 2
+            }
+            Text {
+              textFormat: Text.PlainText
+              text: strings.t("system.memorySwap").arg(root.fmtBytes(root.mon && root.mon.memory ? root.mon.memory.swap_used : null)).arg(root.fmtBytes(root.mon && root.mon.memory ? root.mon.memory.swap_total : null))
+              color: Qt.darker(Commons.Color.popups.text, 1.4)
+              font.family: Style.font.family
+              font.pixelSize: Style.font.caption
+              horizontalAlignment: Text.AlignRight
+              width: parent.width / 2
+            }
+          }
+          Row {
+            width: parent.width
+            spacing: Style.space(8)
+            Text {
+              textFormat: Text.PlainText
+              text: strings.t("system.memorySaver")
+              color: Commons.Color.popups.text
+              font.family: Style.font.family
+              font.pixelSize: Style.font.caption
+              anchors.verticalCenter: parent.verticalCenter
+              width: parent.width - memoryManageButton.implicitWidth - memoryCleanButton.implicitWidth - Style.space(16)
+            }
+            Button {
+              id: memoryCleanButton
+              iconText: "󰃢"
+              tooltipText: strings.t("system.memoryClean")
+              foreground: Commons.Color.popups.text
+              onClicked: root.requestCleanRam()
+            }
+            Button {
+              id: memoryManageButton
+              text: root.memorySaverExpanded ? strings.t("system.memoryHide") : strings.t("system.memoryManage")
+              foreground: Commons.Color.popups.text
+              onClicked: root.toggleMemorySaver()
+            }
+          }
+          Column {
+            visible: root.memorySaverExpanded
+            width: parent.width
+            spacing: Style.space(4)
+            Text {
+              visible: root.memoryProcesses.length === 0 && !root.memoryConfirmOpen
+              textFormat: Text.PlainText
+              text: strings.t("system.memoryNoApps")
+              color: Qt.darker(Commons.Color.popups.text, 1.4)
+              font.family: Style.font.family
+              font.pixelSize: Style.font.caption
+            }
+            BorderSurface {
+              visible: root.memoryConfirmOpen
+              width: parent.width
+              implicitHeight: memoryConfirmContent.implicitHeight + Style.space(16)
+              radius: Style.cornerRadius
+              color: Qt.rgba(Commons.Color.accent.r, Commons.Color.accent.g, Commons.Color.accent.b, 0.12)
+              borderSpec: Border.controlSpec("normal", Commons.Color.popups.text, Commons.Color.accent)
+              Column {
+                id: memoryConfirmContent
+                x: Style.space(8)
+                y: Style.space(8)
+                width: parent.width - Style.space(16)
+                spacing: Style.space(6)
+                Text {
+                  textFormat: Text.PlainText
+                  text: strings.t("system.memoryEndConfirm").arg(root.selectedMemoryName).arg(root.selectedMemorySize)
+                  color: Commons.Color.popups.text
+                  font.family: Style.font.family
+                  font.pixelSize: Style.font.caption
+                  wrapMode: Text.WordWrap
+                  width: parent.width
+                }
+                Row {
+                  spacing: Style.space(6)
+                  Button {
+                    text: Commons.I18n.t("common.cancel")
+                    foreground: Commons.Color.popups.text
+                    onClicked: root.memoryConfirmOpen = false
+                  }
+                  Button {
+                    text: strings.t("system.memoryEnd")
+                    foreground: Commons.Color.popups.text
+                    onClicked: root.confirmEndMemoryProcess()
+                  }
+                }
+              }
+            }
+            Repeater {
+              model: root.memoryProcesses
+              delegate: Row {
+                required property var modelData
+                width: parent.width
+                spacing: Style.space(6)
+                Text {
+                  textFormat: Text.PlainText
+                  text: modelData.name
+                  color: Commons.Color.popups.text
+                  font.family: Style.font.family
+                  font.pixelSize: Style.font.caption
+                  elide: Text.ElideRight
+                  anchors.verticalCenter: parent.verticalCenter
+                  width: parent.width - processMemoryText.implicitWidth - endProcessButton.implicitWidth - Style.space(12)
+                }
+                Text {
+                  id: processMemoryText
+                  textFormat: Text.PlainText
+                  text: root.fmtBytes(modelData.rss)
+                  color: Qt.darker(Commons.Color.popups.text, 1.3)
+                  font.family: Style.font.family
+                  font.pixelSize: Style.font.caption
+                  anchors.verticalCenter: parent.verticalCenter
+                }
+                Button {
+                  id: endProcessButton
+                  text: strings.t("system.memoryEnd")
+                  foreground: Commons.Color.popups.text
+                  onClicked: root.requestEndMemoryProcess(modelData)
+                }
+              }
+            }
+          }
+          BorderSurface {
+            visible: root.memoryCleanConfirmOpen || root.memoryCleanRunning || root.memoryCleanStatus !== ""
+            width: parent.width
+            implicitHeight: memoryCleanContent.implicitHeight + Style.space(16)
+            radius: Style.cornerRadius
+            color: Qt.rgba(Commons.Color.accent.r, Commons.Color.accent.g, Commons.Color.accent.b, 0.12)
+            borderSpec: Border.controlSpec("normal", Commons.Color.popups.text, Commons.Color.accent)
+            Column {
+              id: memoryCleanContent
+              x: Style.space(8)
+              y: Style.space(8)
+              width: parent.width - Style.space(16)
+              spacing: Style.space(6)
+              Text {
+                textFormat: Text.PlainText
+                text: root.memoryCleanConfirmOpen ? strings.t("system.memoryCleanConfirm") : (root.memoryCleanRunning ? strings.t("system.memoryCleaning") : root.memoryCleanStatus)
+                color: Commons.Color.popups.text
+                font.family: Style.font.family
+                font.pixelSize: Style.font.caption
+                wrapMode: Text.WordWrap
+                width: parent.width
+              }
+              Row {
+                visible: root.memoryCleanConfirmOpen
+                spacing: Style.space(6)
+                Button {
+                  text: Commons.I18n.t("common.cancel")
+                  foreground: Commons.Color.popups.text
+                  onClicked: root.memoryCleanConfirmOpen = false
+                }
+                Button {
+                  text: strings.t("system.memoryClean")
+                  foreground: Commons.Color.popups.text
+                  onClicked: root.confirmCleanRam()
+                }
+              }
+            }
           }
         }
 
@@ -1900,5 +2173,6 @@ BarWidget {
         }
       }
     }
+
   }
 }

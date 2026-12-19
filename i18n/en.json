@@ -79,5 +79,21 @@
   "notifications.empty": "No notifications in history.",
   "notifications.clear": "Clear history",
   "notifications.delete": "Delete this notification",
-  "notifications.app": "App"
+  "notifications.app": "App",
+  "system.memorySaver": "Memory Saver · top apps use RSS estimate",
+  "system.memoryManage": "Manage",
+  "system.memoryHide": "Hide",
+  "system.memoryNoApps": "No user processes found.",
+  "system.memoryEnd": "End task",
+  "system.memoryEndConfirm": "Send a graceful close signal to %1 using about %2 of RAM? The app may still ask you to save your work.",
+  "system.memoryAvailable": "Available: %1",
+  "system.memorySwap": "Swap: %1 / %2",
+  "system.memoryClean": "Clean RAM",
+  "system.memoryCleanConfirm": "Clean Linux filesystem caches? This does not free memory held by apps. The system will sync pending writes, then discard reclaimable page, inode and directory caches. The next access to cached files may be slower. Administrator authorization is required.",
+  "system.memoryCleaning": "Waiting for authorization and cleaning caches…",
+  "system.memoryCleanCanceled": "No cache changes were made (authorization canceled or the command failed).",
+  "system.memoryCleanDoneIncrease": "Available RAM increased by %1 (%2% of total RAM).",
+  "system.memoryCleanDoneDecrease": "Available RAM decreased by %1 (%2% of total RAM).",
+  "system.memoryCleanDoneNoChange": "Available RAM did not measurably change.",
+  "system.memoryCleanMeasurementUnavailable": "Caches were dropped, but the RAM change could not be measured."
 }
